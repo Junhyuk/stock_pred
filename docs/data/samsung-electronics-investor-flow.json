@@ -9,12 +9,12 @@
     "url": "https://m.stock.naver.com/domestic/stock/005930/total"
   },
   "status": "ready",
-  "generated_at": "2026-11-28T13:47:39Z",
-  "window_start": "2024-11-28",
+  "generated_at": "2026-11-29T23:05:49Z",
+  "window_start": "2024-11-30",
   "window_end": "2026-11-27",
   "coverage": {
-    "expected_sessions": 486,
-    "observed_sessions": 486,
+    "expected_sessions": 484,
+    "observed_sessions": 484,
     "missing_sessions": [],
     "missing_values": {
       "foreign": 0,
@@ -23,18 +23,6 @@
     }
   },
   "series": [
-    {
-      "date": "2024-11-28",
-      "foreign": -3358322,
-      "institution": 30380,
-      "individual": 2185664
-    },
-    {
-      "date": "2024-11-29",
-      "foreign": -3676336,
-      "institution": -551553,
-      "individual": 3115356
-    },
     {
       "date": "2024-12-02",
       "foreign": -3950009,
