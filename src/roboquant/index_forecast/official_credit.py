@@ -13,6 +13,7 @@ import warnings
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -215,7 +216,13 @@ def collect_credit_balances(*, as_of: datetime, api_key: str | None = None) -> l
     if not isinstance(as_of, datetime) or as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of requires an explicit timezone")
     try:
-        content, received = _read(FREESIS_URL)
+        try:
+            content, received = _read(FREESIS_URL)
+        except OSError as exc:
+            if isinstance(exc, HTTPError) and exc.code not in {408, 429} and exc.code < 500:
+                raise
+            # One bounded retry for transient FreeSIS connection/response failures.
+            content, received = _read(FREESIS_URL)
         total = _summary(content, as_of=as_of, received=received)
     except CreditSourceError:
         raise

@@ -124,7 +124,7 @@ Top20 예상가격 API는 최신 추천 Top20에 대해 `3M/6M/9M/1Y` 예상가�
 
 ### 모델 B·C 오전 실행과 게시
 
-GitHub Actions는 월요일부터 토요일까지 08:00 KST에 모델 B·C를 CPU로 갱신합니다.
+GitHub Actions는 월요일부터 토요일까지 07:30 KST에 모델 B·C를 CPU로 갱신합니다.
 모델 B는 국내 종가와 미국 정규장 수익률을 사용해 예상 종가·범위·상승 확률을 계산합니다.
 미국 휴장일에는 거래소 일정에 따른 직전 정규장 수익률을 사용합니다.
 장전 입력이 부족하면 같은 대상 거래일의 장후 종가 유지 기준선이 있을 때 이를 표시합니다.
@@ -1075,7 +1075,7 @@ Top50 예측 위에 시장중립 랭크 스프레드 시뮬레이션을 생성�
 ## Daily Pipeline
 
 한국·미국 지수의 메인 화면은 [지수 예측 페이지](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html)입니다.
-GitHub Actions가 한국시간 월~토 08:00에 수집·검증·배포를 시작합니다. 최신 종가의
+GitHub Actions가 한국시간 월~토 07:30에 수집을 시작합니다. 시장 차트와 지표를 먼저 공개하고 예측 결과를 별도로 배포합니다. 최신 종가의
 거래일·출처·확인 시각과 예측 기준일·대상일을 구분하며, 주 모델 준비 전의 연구용 전망은
 검증 상태와 함께 표시합니다. 운영 모드·복구·무료 runner/저장공간 검수는
 [일일 자동화 운영 문서](docs/DAILY_AUTOMATION.md)를 참고하세요.
@@ -1129,7 +1129,7 @@ streamlit run app_streamlit.py
 
 ## 코스피 200·코스닥 150 장전 연구 예측
 
-월~토 오전 8시(KST) 예약 작업은 두 지수의 실제 종가를 비공개 SQLite에 누적합니다. 개장 전 실제 수집 완료 시각을 기준으로 A·B가 다음 거래일을 예측합니다. C는 직전 거래일에 종합 코스피나 종합 코스닥이 ±3% 이상 움직였을 때 발행합니다. 토요일 예비본과 해당 거래일 최종본은 따로 보존합니다. GitHub Pages에 게시된 최종본을 확인한 뒤 실제 성적에 한 번 반영합니다. [예측과 데이터 상태](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html#benchmark-indices)
+월~토 오전 7시 30분(KST) 예약 작업은 두 지수의 실제 종가를 비공개 SQLite에 누적합니다. 개장 전 실제 수집 완료 시각을 기준으로 A·B가 다음 거래일을 예측합니다. C는 직전 거래일에 종합 코스피나 종합 코스닥이 ±3% 이상 움직였을 때 발행합니다. 토요일 예비본과 해당 거래일 최종본은 따로 보존합니다. GitHub Pages에 게시된 최종본을 확인한 뒤 실제 성적에 한 번 반영합니다. [예측과 데이터 상태](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html#benchmark-indices)
 
 데이터 연결에는 KRX의 **KOSPI·KOSDAQ 시리즈 일별시세** 이용 승인을 받은 무료 키를 저장소 Actions Secret `KRX_OPENAPI_KEY`에 등록합니다. `FORECAST_CACHE_KEY`는 기존 비공개 저장소를 암호화하는 키입니다. **Backfill Korean benchmark history**를 수동 실행하면 한도 내에서 과거 수집을 앞당길 수 있습니다. 다음 실행은 SQLite에 기록한 진척에서 이어집니다. 금융위원회 `DATA_GO_KR_SERVICE_KEY`도 비공개 과거 학습에 쓸 수 있으며, 전 거래일 시세의 제공 시점은 다음 영업일 오후 1시 이후입니다. [KRX 이용방법](https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO003.jsp) · [금융위원회 지수시세](https://www.data.go.kr/data/15094807/openapi.do)
 

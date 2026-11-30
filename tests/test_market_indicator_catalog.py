@@ -331,11 +331,12 @@ def test_workflow_and_public_allowlist_publish_only_reviewed_catalog():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/premarket-research-forecast.yml").read_text()
     allowlist = (root / "src/roboquant/index_forecast/automation_state.py").read_text()
-    assert (
-        workflow.index("python scripts/refresh_cfd_dashboard.py")
-        < workflow.index("python scripts/export_market_indicator_catalog.py")
-        < workflow.index("name: Commit reviewed public payloads")
-    )
+    morning, forecast = workflow.split("\n  forecast:", 1)
+    catalog = "python scripts/export_market_indicator_catalog.py"
+    assert (morning.index("python scripts/collect_market_chart_history.py") < morning.index(catalog)
+            < morning.index("name: Publish reviewed morning market files"))
+    assert (forecast.index("python scripts/refresh_cfd_dashboard.py") < forecast.index(catalog)
+            < forecast.index("name: Commit reviewed public payloads"))
     assert "'market-indicator-catalog.json'" in allowlist
     assert "sqlite" not in (root / "docs/data/market-indicator-catalog.json").read_text().lower()
 
@@ -670,3 +671,20 @@ def test_cli_preserves_catalog_when_source_metadata_is_not_a_string(tmp_path):
     assert result.returncode != 0
     assert b"invalid series source" in result.stderr
     assert (tmp_path / "market-indicator-catalog.json").read_bytes() == original
+
+
+def test_history_source_status_and_retained_snapshot_receipt_reach_catalog(tmp_path):
+    write(tmp_path, "market-chart-history.json", {"series": {"vix": {
+        "label": "VIX", "source": "Cboe", "unit": "index_points", "date_basis": "session_date",
+        "points": [["2026-11-27", 23.81]], "status": "pending",
+        "status_label": "원천 종가 확인 대기", "expected_date": "2026-11-30",
+    }}})
+    write(tmp_path, "unofficial_numerics.json", {"received_at": "2026-12-01T00:10:00Z", "series": [{
+        "id": "btc", "label": "BTC", "value": 10, "date": "2026-11-29", "unit": "USD",
+        "source": "Yahoo", "received_at": "2026-11-30T08:13:00Z",
+    }]})
+    rows = {row["id"]: row for row in build_catalog(tmp_path)["series"]}
+    assert (rows["vix"]["status"], rows["vix"]["status_label"], rows["vix"]["expected_date"]) == (
+        "pending", "원천 종가 확인 대기", "2026-11-30",
+    )
+    assert rows["snapshot_btc"]["updated_at"] == "2026-11-30T08:13:00Z"

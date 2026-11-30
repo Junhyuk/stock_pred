@@ -141,3 +141,14 @@ def test_morning_model_rejects_post_open_cutoff(market_history):
     cutoff = pd.Timestamp("2026-11-26T00:00:00Z")
     with pytest.raises(ValueError, match="target open"):
         forecast_morning_market("KOSDAQ", closes, **{**params, "prediction_cutoff": cutoff})
+
+
+def test_historical_morning_rows_stop_at_0730_but_live_uses_actual_receipt(market_history):
+    from roboquant.index_forecast.bc_morning import _domestic_features
+    closes, params = market_history
+    cutoff = pd.Timestamp("2026-11-25T22:38:47Z")
+    result = _domestic_features(closes, params["sessions"], params["target"],
+                                params["close_received_at"], cutoff)
+    clocks = result[3].tz_convert("Asia/Seoul").strftime("%H:%M:%S")
+    assert set(clocks[:-1]) == {"07:30:00"}
+    assert clocks[-1] == "07:38:47"

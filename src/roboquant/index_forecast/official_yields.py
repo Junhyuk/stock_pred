@@ -21,7 +21,7 @@ US_URL = (
     "pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value={year}"
 )
 ECOS_URL = (
-    "https://ecos.bok.or.kr/api/StatisticSearch/{key}/json/kr/1/100/817Y002/D/{start}/{end}/{code}"
+    "https://ecos.bok.or.kr/api/StatisticSearch/{key}/json/kr/1/{limit}/817Y002/D/{start}/{end}/{code}"
 )
 ECOS_ITEMS = {
     "010190000": (1, "국고채(1년)"),
@@ -144,6 +144,7 @@ def _parse_ecos(content: bytes, code: str, received: str, first: date, last: dat
             if (
                 row["STAT_CODE"] != "817Y002"
                 or row["ITEM_CODE1"] != code
+                or row.get("ITEM_CODE2") is not None
                 or row["ITEM_NAME1"] != name
                 or row["UNIT_NAME"] != "연%"
             ):
@@ -164,21 +165,24 @@ def _parse_ecos(content: bytes, code: str, received: str, first: date, last: dat
         raise ValueError("Invalid Korean ECOS yield response") from None
 
 
-def collect_kr_yields(*, as_of: datetime, api_key: str) -> list[dict]:
+def collect_kr_yields(*, as_of: datetime, api_key: str | None) -> list[dict]:
     # ECOS may expose today's morning quote before the daily closing value.
     # Exclude the current Korean date because the API has no finality flag.
     last = _day(as_of, "Asia/Seoul") - timedelta(days=1)
-    if (
+    if api_key is not None and (
         not isinstance(api_key, str)
         or not re.fullmatch(r"[A-Za-z0-9]+", api_key)
         or api_key.lower() == "sample"
     ):
         raise ValueError("An authorized ECOS API key is required")
-    first = last - timedelta(days=40)
+    # The public endpoint returns ten rows per request. Ten calendar days fit
+    # in one page per tenor, including on a fresh runner with no cached rows.
+    public = api_key is None
+    first = last - timedelta(days=9 if public else 40)
 
     def get(code: str) -> dict:
         url = ECOS_URL.format(
-            key=api_key, start=first.strftime("%Y%m%d"), end=last.strftime("%Y%m%d"), code=code
+            key=api_key or "sample", limit=10 if public else 100, start=first.strftime("%Y%m%d"), end=last.strftime("%Y%m%d"), code=code
         )
         try:
             raw, received = _download(url)

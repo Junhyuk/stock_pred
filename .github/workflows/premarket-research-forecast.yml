@@ -2,8 +2,8 @@ name: Morning research forecast
 
 on:
   schedule:
-    # Monday–Saturday 08:00 KST, including Friday's closes on Saturday.
-    - cron: "0 23 * * 0-5"
+    # Monday–Saturday 07:30 KST, including Friday's closes on Saturday.
+    - cron: "30 22 * * 0-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -27,8 +27,132 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  market_data:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || inputs.mode == 'morning')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      revision: ${{ steps.publish.outputs.revision }}
+      cache_key: ${{ steps.handoff.outputs.cache_key }}
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: src
+    steps:
+      - name: Checkout current market data
+        uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Resolve morning collection window
+        id: operation
+        run: python scripts/accuracy_operation.py --phase gate --mode morning
+      - name: Install market collectors
+        if: steps.operation.outputs.collect == 'true'
+        run: python -m pip install 'pandas>=2.2' 'exchange-calendars>=4.5' 'scikit-learn==1.9.1' 'cryptography>=42' pyyaml
+      - name: Restore authenticated private cache
+        if: steps.operation.outputs.collect == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .forecast-cache/state.enc
+          key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-market
+          restore-keys: accuracy-private-v1-
+      - name: Open private cache
+        id: cache_open
+        if: steps.operation.outputs.collect == 'true'
+        env:
+          FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
+        run: python scripts/accuracy_operation.py --phase cache-open --mode morning
+      - name: Collect SKHY and KORU closing prices
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 1
+        continue-on-error: true
+        run: python scripts/export_overseas_market_prices.py --output docs/data/overseas-market-prices.json
+      - name: Collect bounded market indicators
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          BOK_ECOS_API_KEY: ${{ secrets.BOK_ECOS_API_KEY }}
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: python scripts/collect_market_indicators.py --output-dir docs/data --sqlite data/processed/robo_session_inputs.sqlite
+      - name: Collect unofficial market numerics
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        continue-on-error: true
+        run: python scripts/collect_unofficial_numerics.py --output docs/data/unofficial_numerics.json
+      - name: Refresh public market chart history
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          CHART_SQLITE: data/processed/index_forecast.sqlite
+          BOK_ECOS_API_KEY: ${{ secrets.BOK_ECOS_API_KEY }}
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: python scripts/collect_market_chart_history.py --sqlite "$CHART_SQLITE" --output docs/data/market-chart-history.json
+      - name: Export reviewed morning catalog and verify native database
+        if: steps.operation.outputs.collect == 'true'
+        run: |
+          python scripts/export_market_indicator_catalog.py --data-dir docs/data
+          python scripts/export_market_indicator_sqlite.py --data-dir docs/data --output-dir "$RUNNER_TEMP/verified-market"
+      - name: Publish reviewed morning market files
+        id: publish
+        if: steps.operation.outputs.collect == 'true'
+        env:
+          REVIEWED_MARKET_BASE: "true"
+        run: |
+          set -euo pipefail
+          python scripts/review_morning_market_data.py market
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Publish morning market data before forecast calculations.'
+            bash scripts/push_forecast_commit.sh
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Seal market collector state
+        id: seal
+        if: steps.publish.outputs.revision != '' && steps.cache_open.outputs.cache_ready == 'true'
+        env:
+          FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
+        run: python scripts/accuracy_operation.py --phase cache-seal --mode morning
+      - name: Save encrypted market handoff
+        id: cache_save
+        if: steps.seal.outputs.status == 'sealed'
+        uses: actions/cache/save@v4
+        with:
+          path: .forecast-cache/state.enc
+          key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-market
+      - name: Record encrypted handoff key
+        id: handoff
+        if: steps.cache_save.outcome == 'success'
+        run: echo "cache_key=accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-market" >> "$GITHUB_OUTPUT"
+
+  deploy_market:
+    needs: market_data
+    if: ${{ !cancelled() && needs.market_data.outputs.revision != '' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/github-pages.yml
+    with:
+      revision: ${{ needs.market_data.outputs.revision }}
+      phase: market
+
   forecast:
-    if: github.ref == 'refs/heads/master' || inputs.mode == 'validate'
+    needs: market_data
+    if: >-
+      !cancelled() && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
+      && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 4 || inputs.mode == 'validate' && 10 || 25 }}
     permissions:
@@ -36,6 +160,7 @@ jobs:
       actions: read
     outputs:
       published: ${{ steps.publish.outputs.published }}
+      revision: ${{ steps.publish.outputs.revision }}
     env:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -45,7 +170,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          ref: ${{ github.ref_name == 'master' && 'master' || github.sha }}
+          ref: ${{ needs.market_data.outputs.revision || (github.ref_name == 'master' && 'master') || github.sha }}
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -66,7 +191,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .forecast-cache/state.enc
-          key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ needs.market_data.outputs.cache_key || format('accuracy-private-v1-{0}-{1}-{2}', steps.operation.outputs.kst_date, github.run_id, github.run_attempt) }}
           restore-keys: accuracy-private-v1-
       - name: Open private cache
         id: cache_open
@@ -75,7 +200,7 @@ jobs:
           FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
         run: python scripts/accuracy_operation.py --phase cache-open --mode "${{ steps.operation.outputs.mode }}"
       - name: Collect bounded market indicators
-        if: steps.operation.outputs.collect == 'true'
+        if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning'
         timeout-minutes: 1
         continue-on-error: true
         env:
@@ -86,7 +211,7 @@ jobs:
         if: steps.operation.outputs.collect == 'true'
         run: python scripts/collect_economic_calendar.py
       - name: Collect unofficial market numerics
-        if: steps.operation.outputs.collect == 'true'
+        if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning'
         timeout-minutes: 2
         continue-on-error: true
         run: python scripts/collect_unofficial_numerics.py --output docs/data/unofficial_numerics.json
@@ -103,7 +228,7 @@ jobs:
         # the seed: new Naver sessions are merged in and a failure leaves the file untouched.
         run: python scripts/collect_kospi_investor_flow_chart.py --output docs/data/kospi_investor_flow_chart.json
       - name: Collect SKHY and KORU closing prices
-        if: steps.operation.outputs.collect == 'true'
+        if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning'
         timeout-minutes: 1
         continue-on-error: true
         run: python scripts/export_overseas_market_prices.py --output docs/data/overseas-market-prices.json
@@ -227,7 +352,7 @@ jobs:
         if: (steps.operation.outputs.mode == 'predict' || steps.operation.outputs.mode == 'daily' || steps.operation.outputs.frozen_forecast == 'true') && steps.prices.outputs.status == 'ready' && success()
         run: python scripts/accuracy_operation.py --phase publish-models --mode "${{ steps.operation.outputs.mode }}"
       - name: Refresh public market chart history
-        if: steps.operation.outputs.collect == 'true' && steps.refresh.outcome == 'success'
+        if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning' && steps.refresh.outcome == 'success'
         timeout-minutes: 2
         continue-on-error: true
         env:
@@ -345,6 +470,9 @@ jobs:
       - name: Validate CFD refresh without publication
         if: steps.operation.outputs.mode == 'validate'
         run: python -m pytest -q tests/test_cfd_research.py tests/test_cfd_daily_refresh.py tests/test_frees_is_cfd.py
+      - name: Validate scheduled morning clocks and two-stage publication
+        if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
+        run: python -m pytest -q tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py
       - name: Validate without publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: |
@@ -403,10 +531,14 @@ jobs:
       - name: Export native market indicator catalog
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
         timeout-minutes: 1
-        continue-on-error: true
         run: python scripts/export_market_indicator_catalog.py --data-dir docs/data
+      - name: Verify forecast uses the early market release
+        if: steps.operation.outputs.mode == 'morning' && steps.operation.outputs.allowed == 'true'
+        run: python scripts/review_morning_market_data.py forecast
       - name: Commit reviewed public payloads
         id: publish
+        env:
+          REVIEWED_MARKET_BASE: "true"
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
         run: |
           set -euo pipefail
@@ -425,6 +557,7 @@ jobs:
               raise SystemExit('staged path outside reviewed public allowlist')
           PY
           if git diff --cached --quiet; then
+            echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             if [[ "${{ steps.bc_cpu.outputs.redeploy }}" == "true" ]]; then echo 'published=true' >> "$GITHUB_OUTPUT"; fi
             exit 0
           fi
@@ -432,48 +565,17 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Publish verified forecast context and economic calendar observations.'
           bash scripts/push_forecast_commit.sh
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo 'published=true' >> "$GITHUB_OUTPUT"
 
   deploy:
-    needs: forecast
-    if: needs.forecast.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    needs: [forecast, deploy_market]
+    if: ${{ !cancelled() && needs.forecast.outputs.published == 'true' }}
     permissions:
       contents: read
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Checkout published default branch
-        uses: actions/checkout@v4
-        with:
-          ref: master
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v5
-      - name: Stage only tracked reviewed Pages files and native chart database
-        env:
-          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
-        run: python3 scripts/stage_market_indicator_pages.py --output-dir _site --previous-base-url "$PAGES_BASE_URL/data"
-      - name: Upload Pages artifact
-        id: pages_artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-          name: github-pages-${{ github.run_attempt }}
-      - name: Wait for uploaded Pages artifact
-        uses: ./.github/actions/wait-for-pages-artifact
-        with:
-          artifact_id: ${{ steps.pages_artifact.outputs.artifact_id }}
-          artifact_name: github-pages-${{ github.run_attempt }}
-      - name: Deploy Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+    uses: ./.github/workflows/github-pages.yml
+    with:
+      revision: ${{ needs.forecast.outputs.revision }}
+      phase: forecast

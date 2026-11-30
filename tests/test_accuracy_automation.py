@@ -45,8 +45,8 @@ def test_kst_weekend_exclusion_applies_to_operational_modes(utc, allowed):
     ('2026-11-27T08:00:00+09:00', True),
     ('2026-11-28T08:00:00+09:00', True),
     ('2026-11-29T08:00:00+09:00', False),
-    ('2026-11-30T07:59:59+09:00', False),
-    ('2026-11-30T08:00:00+09:00', True),
+    ('2026-11-30T07:29:59+09:00', False),
+    ('2026-11-30T07:30:00+09:00', True),
 ])
 def test_morning_gate_uses_korean_clock_and_allows_saturday(clock, allowed):
     assert api().operation_decision(clock, 'morning')['allowed'] is allowed
@@ -125,9 +125,12 @@ def test_workflow_has_one_weekday_schedule_validation_and_encrypted_only_cache()
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / '.github/workflows/premarket-research-forecast.yml').read_text())
     trigger = workflow.get('on', workflow.get(True))
-    assert {item['cron'] for item in trigger['schedule']} == {'0 23 * * 0-5'}
+    assert {item['cron'] for item in trigger['schedule']} == {'30 22 * * 0-5'}
     assert 'validate' in trigger['workflow_dispatch']['inputs']['mode']['options']
     for job in workflow['jobs'].values():
+        if 'uses' in job:
+            assert job['uses'] == './.github/workflows/github-pages.yml'
+            continue
         assert job['runs-on'] == 'ubuntu-latest'
         cap = job.get('timeout-minutes', 999)
         if isinstance(cap, str):

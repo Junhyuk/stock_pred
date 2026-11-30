@@ -15,6 +15,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
+from roboquant.index_forecast.automation_state import MORNING_OFFSET
 from roboquant.index_forecast.bc_cpu import (
     KST,
     MINIMUM_TRAIN,
@@ -23,6 +24,7 @@ from roboquant.index_forecast.bc_cpu import (
     _calibrate,
     _folds,
 )
+from roboquant.index_forecast.postclose import morning_window_allowed
 from roboquant.index_forecast.reliable_inputs import session_schedule
 from roboquant.index_forecast.us_market_inputs import (
     NY,
@@ -186,10 +188,12 @@ def _domestic_features(
         != days[:-1].strftime("%Y-%m-%d").tolist()
     ):
         raise ValueError("KRX cash-close schedule does not match the ordered sessions")
+    if not morning_window_allowed(cash_closes[-1], cutoff):
+        raise ValueError("cutoff precedes the scheduled morning or falls on Sunday")
     anchor_received = close_received_at.get(anchor)
     if anchor_received is None or not cash_closes[-1] <= _aware_time(anchor_received) <= cutoff:
         raise ValueError("live anchor receipt must follow the anchor close and precede the cutoff")
-    morning = days[1:].tz_localize(KST) + np.timedelta64(8, "h")
+    morning = days[1:].tz_localize(KST) + MORNING_OFFSET
     cutoffs = morning[:-1].append(pd.DatetimeIndex([cutoff.tz_convert(KST)])).as_unit("ns")
 
     available = cash_closes.asi8.copy()

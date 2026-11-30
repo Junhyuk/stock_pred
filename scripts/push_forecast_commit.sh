@@ -17,6 +17,11 @@ for attempt in 1 2 3; do
         exit 0
     fi
     if [ "$remote" != "$base" ]; then
+        # A catalog built from older inputs cannot be replayed onto a newer data release.
+        if [[ "${REVIEWED_MARKET_BASE:-}" == true ]] && ! git diff --quiet "$base" "$remote" -- docs/data data/chart_seeds scripts/export_market_indicator_catalog.py scripts/export_market_indicator_sqlite.py; then
+            echo 'Market publication base changed during collection; retain the newer revision.' >&2
+            exit 1
+        fi
         # Replay just the reviewed commit, including when shallow tips share no visible history.
         if ! git rebase --autostash --onto "$remote" "$base"; then
             git rebase --abort

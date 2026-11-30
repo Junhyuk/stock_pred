@@ -217,3 +217,11 @@ def test_pages_newer_generation_with_older_chart_as_of_keeps_verified_pair(tmp_p
     stage_database(data, staged, previous.as_uri())
     assert (staged / MANIFEST).read_bytes() == (previous / MANIFEST).read_bytes()
     assert (staged / DB).read_bytes() == (previous / DB).read_bytes()
+
+
+def test_live_pages_reject_mismatched_json_and_previous_native_database(tmp_path):
+    previous, invalid, target = (tmp_path / name for name in ("previous", "invalid", "target"))
+    assert export(previous).returncode == 0
+    with pytest.raises(FileNotFoundError):
+        stage_database(invalid, target, previous.as_uri(), require_current=True)
+    assert not target.exists()

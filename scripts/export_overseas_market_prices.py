@@ -20,6 +20,7 @@ from roboquant.index_forecast.automation_state import atomic_json
 from roboquant.index_forecast.market_calendar import exchange_schedule
 
 NY = ZoneInfo("America/New_York")
+SEOUL = ZoneInfo("Asia/Seoul")
 CLOSE_BUFFER = timedelta(minutes=15)
 MAX_POINTS = 252
 INSTRUMENTS = {
@@ -91,12 +92,16 @@ def market_points(symbol, payload, as_of):
     if (
         meta.get("symbol") != symbol
         or meta.get("currency") != "USD"
+        or meta.get("dataGranularity") != "1d"
         or meta.get("exchangeTimezoneName") != NY.key
         or meta.get("exchangeName") not in spec["exchanges"]
         or meta.get("instrumentType") != spec["kind"]
     ):
         raise ValueError(f"wrong provider instrument identity for {symbol}")
 
+    # A cached intraday quote can arrive after the market closes. Its actual
+    # regular-market timestamp must also cover the session we attest.
+    quoted_through = datetime.fromtimestamp(meta["regularMarketTime"], UTC)
     timestamps = result["timestamp"]
     values = result["indicators"]["quote"][0]["close"]
     if not timestamps:
@@ -106,7 +111,7 @@ def market_points(symbol, payload, as_of):
     observed = {}
     for day, price in zip(days, values, strict=True):
         close = schedule.get(day)
-        if day < spec["listed_from"] or close is None or close + CLOSE_BUFFER > as_of:
+        if day < spec["listed_from"] or close is None or close > quoted_through or close + CLOSE_BUFFER > as_of:
             continue
         if isinstance(price, bool) or not isinstance(price, (int, float)):
             continue
@@ -174,6 +179,7 @@ def export_chart(output, *, as_of=None, fetch=fetch_yahoo):
     if not isinstance(old_instruments, dict):
         old_instruments = {}
     instruments = {}
+    receipts = []
     with ThreadPoolExecutor(max_workers=len(INSTRUMENTS)) as pool:
         downloads = {symbol: pool.submit(fetch, symbol) for symbol in INSTRUMENTS}
         for symbol, spec in INSTRUMENTS.items():
@@ -194,6 +200,7 @@ def export_chart(output, *, as_of=None, fetch=fetch_yahoo):
                 pass
             if rows and rows[-1]["date"] == expected:
                 status = "ready"
+                receipts.append(received_at.astimezone(UTC))
             else:
                 status = "stale" if rows or saved else "unavailable"
                 if saved and (not rows or rows[-1]["date"] <= saved[-1]["date"]):
@@ -234,9 +241,25 @@ def export_chart(output, *, as_of=None, fetch=fetch_yahoo):
         "price_basis": "split_adjusted_close_excluding_dividends",
         "instruments": instruments,
     }
-    if {key: value for key, value in previous.items() if key != "generated_at"} == result:
+    content = {key: value for key, value in previous.items() if key not in {"generated_at", "checked_at"}}
+    same_content = result == content
+    result["generated_at"] = (previous.get("generated_at") if same_content else None) or (
+        cutoff.astimezone(UTC).isoformat(timespec="seconds")
+    )
+    try:
+        prior = datetime.fromisoformat(previous.get("checked_at", ""))
+    except (TypeError, ValueError):
+        prior = None
+    if prior is not None and prior.utcoffset() is not None and prior <= cutoff:
+        result["checked_at"] = previous["checked_at"]
+    if overall == "ready":
+        receipt = max(receipts)
+        same_check_day = (same_content and "checked_at" in result and prior <= receipt
+                          and prior.astimezone(SEOUL).date() == receipt.astimezone(SEOUL).date())
+        if not same_check_day:
+            result["checked_at"] = receipt.isoformat(timespec="seconds")
+    if previous == result:
         return previous
-    result["generated_at"] = cutoff.astimezone(UTC).isoformat(timespec="seconds")
     atomic_json(output, result)
     return result
 

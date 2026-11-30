@@ -174,3 +174,14 @@ def test_api_network_failure_warning_does_not_expose_secret():
         rows = collect_credit_balances(as_of=fixed_time(), api_key=secret)
     assert [row["market"] for row in rows] == ["GLOBAL"]
     assert secret not in str(seen[0].message)
+
+
+def test_freesis_retries_transient_timeout_before_using_retained_balances():
+    with (
+        patch("roboquant.index_forecast.official_credit.urlopen",
+              side_effect=[TimeoutError("timeout"), Response()]) as request,
+        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
+    ):
+        rows = collect_credit_balances(as_of=fixed_time())
+    assert request.call_count == 2
+    assert [(row["market"], row["value"]) for row in rows] == [("GLOBAL", 26_266_366_000_000)]

@@ -224,6 +224,8 @@ def build_catalog(directory, now=None):
             s.get("date_basis"),
             s.get("points", []),
             note=s.get("note"),
+            status=s.get("status", "unknown"),
+            **{field: s[field] for field in ("status_label", "expected_date") if field in s},
             chart_kind="points" if key == "margin_credit_total" else "line",
             country=s.get("country") or series_country(key),
             verified_through=s.get("verified_through"),
@@ -404,7 +406,7 @@ def build_catalog(directory, now=None):
             "observation_date",
             old_points + [[s.get("date"), s.get("value")]],
             note="관측된 스냅샷만 표시합니다. 과거 미관측일은 누락되어 있습니다.",
-            updated_at=snapshot.get("received_at"),
+            updated_at=s.get("received_at") or snapshot.get("received_at"),
             chart_kind="points",
         )
 

@@ -470,6 +470,9 @@
         const url = (confirmed && entry.source.release_urls?.[point.date]) || entry.source.source_url;
         item.append(sourceLink(url, entry.source.source));
       }
+      if (entry.source.status === 'pending' && entry.source.status_label) {
+        item.append(element('span', entry.source.status_label, 'market-explorer-reading-note'));
+      }
       if (entry.source.note) item.append(element('span', entry.source.note, 'market-explorer-reading-note'));
       return item;
     }));

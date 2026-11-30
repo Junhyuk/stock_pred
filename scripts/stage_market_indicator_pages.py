@@ -41,10 +41,12 @@ def source_dates(directory):
     return meta["as_of_date"], generated
 
 
-def prepare_publication(data_dir, stage, previous, base_url):
+def prepare_publication(data_dir, stage, previous, base_url, *, require_current=False):
     try:
         candidate = export(data_dir, stage)
     except Exception:
+        if require_current:
+            raise
         logging.exception("Chart generation failed, checking the previously deployed public pair")
         download(base_url, MANIFEST, previous, 4096)
         download(base_url, DATABASE, previous, MAX_SIZE)
@@ -65,6 +67,8 @@ def prepare_publication(data_dir, stage, previous, base_url):
     as_of, source_time = source_dates(stage)
     previous_as_of, previous_source = source_dates(previous)
     if as_of < previous_as_of or source_time < previous_source:
+        if require_current:
+            raise ValueError("staged catalog predates deployed market data")
         return previous
     last_time = datetime.fromisoformat(manifest["generated_at"])
     if manifest == candidate or last_time < source_time:
@@ -82,11 +86,11 @@ def prepare_publication(data_dir, stage, previous, base_url):
     return stage
 
 
-def stage_database(data_dir, target, previous_base_url):
+def stage_database(data_dir, target, previous_base_url, *, require_current=False):
     with tempfile.TemporaryDirectory() as scratch:
         stage, previous = Path(scratch) / "candidate", Path(scratch) / "previous"
         previous.mkdir()
-        pair = prepare_publication(data_dir, stage, previous, previous_base_url)
+        pair = prepare_publication(data_dir, stage, previous, previous_base_url, require_current=require_current)
         target.mkdir(parents=True, exist_ok=True)
         for name in (DATABASE, MANIFEST):
             shutil.copyfile(pair / name, target / name)
@@ -107,7 +111,7 @@ def stage_pages(target, previous_base_url):
         staged = target / source.relative_to(ROOT / "docs")
         staged.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, staged)
-    stage_database(target / "data", target / "data", previous_base_url)
+    stage_database(target / "data", target / "data", previous_base_url, require_current=True)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ const history = {
   series: {
     kospi: { ...source, label: '코스피', points: [['2026-01-01', 100], ['2026-01-02', 110], ['2026-01-03', 99], ['2026-01-04', 99]] },
     kosdaq: { ...source, label: '코스닥', points: [['2026-01-02', 80], ['2026-01-03', 72], ['2026-01-04', 72]] },
-    vix: { ...source, label: 'VIX', points: [['2026-01-04', 99]] },
+    vix: { ...source, label: 'VIX', status: 'pending', status_label: '원천 종가 확인 대기', points: [['2026-01-04', 99]] },
     kr_inflation: {
       unit: '%', source: '통계청', source_url: 'https://kostat.go.kr/', label: '한국 소비자물가 전년비',
       date_basis: 'release_date', points: [['2026-01-05', 2.1]], reference_periods: { '2026-01-05': '2025-12' },
@@ -221,6 +221,7 @@ async function main() {
       assert.equal(await explorer.getByRole('img').count(), 1);
       await chart.selectOption('vix:level');
       assert.match(await readings.innerText(), /99 pt/);
+      assert.match(await readings.innerText(), /원천 종가 확인 대기/);
       assert.match(await explorer.locator('#market-explorer-description').innerText(), /참고 시장 이력/);
       assert.doesNotMatch(await model.getByRole('row').filter({ hasText: 'VIX' }).innerText(), /99/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `page overflow at ${width}`);

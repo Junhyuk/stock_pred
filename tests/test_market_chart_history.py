@@ -316,3 +316,57 @@ def test_daily_refresh_uses_the_recent_overlap_only_after_backfill_is_complete()
     for day in days[250:350]:
         del full[day]
     assert charts.daily_refresh_start(full, first, every_day=True) == first
+
+
+def test_overnight_futures_quote_cannot_enter_the_chart_from_model_db_or_seed(tmp_path):
+    monday = "2026-11-30"
+    private = tmp_path / "cache.sqlite"
+    with sqlite3.connect(private) as db:
+        db.execute("CREATE TABLE macro_series(series_code, observation_date, value, source, ingested_at, revision_no)")
+        db.execute("INSERT INTO macro_series VALUES (?, ?, ?, ?, ?, ?)",
+                   ("YAHOO_WTI", monday, 82.51, "yahoo_chart_unofficial", monday + "T22:10:00+00:00", 1))
+    public = tmp_path / "public"
+    public.mkdir()
+    path = public / "history.json"
+    path.write_text(json.dumps({"schema_version": charts.SCHEMA, "series": {
+        "wti": {**charts.SPECS["wti"].metadata(), "points": [["2026-11-27", 83.08], [monday, 82.51]]}
+    }}))
+    cutoff = datetime(2026, 11, 30, 22, 30, tzinfo=UTC)
+
+    def fetch(url):
+        if "/CL%3DF?" not in url:
+            raise OSError("offline")
+        stamp = int(datetime(2026, 11, 30, 5, tzinfo=UTC).timestamp())
+        return json.dumps({"chart": {"error": None, "result": [{
+            "meta": {"symbol": "CL=F", "currency": "USD", "instrumentType": "FUTURE",
+                     "dataGranularity": "1d", "exchangeTimezoneName": "America/New_York",
+                     "regularMarketTime": stamp + 18 * 3600,
+                     "currentTradingPeriod": {"regular": {"end": stamp + 24 * 3600 - 60}}},
+            "timestamp": [stamp - 3 * 86400, stamp],
+            "indicators": {"quote": [{"close": [83.08, 82.39]}]},
+        }]}}).encode()
+
+    result = charts.export_history(private, path, fetch=fetch, as_of=cutoff)
+    row = result["series"]["wti"]
+    assert row["points"] == [["2026-11-27", 83.08]]
+    assert row["status"] == "pending" and row["status_label"] == "원천 종가 확인 대기"
+    assert result["series"]["btc"]["expected_date"] == "2026-11-29"
+    assert result["series"]["vix"]["expected_date"] == monday
+    assert "wti" not in charts.read_sqlite(private, cutoff, date(2026, 11, 1))
+
+
+def test_weekend_keeps_verified_friday_when_yahoo_still_serves_an_older_bar(tmp_path):
+    path = tmp_path / "public" / "history.json"
+    path.parent.mkdir()
+    friday = ["2026-11-27", 83.08]
+    path.write_text(json.dumps({"schema_version": charts.SCHEMA, "series": {"wti": {
+        **charts.SPECS["wti"].metadata(), "points": [friday], "price_basis": "completed_daily_close",
+    }}}))
+
+    def unavailable(url):
+        raise OSError("offline")
+
+    result = charts.export_history(tmp_path / "private.sqlite", path, fetch=unavailable,
+                                   as_of=datetime(2026, 11, 29, 22, 30, tzinfo=UTC))
+    assert result["series"]["wti"]["points"] == [friday]
+    assert result["series"]["wti"]["status"] == "pending"

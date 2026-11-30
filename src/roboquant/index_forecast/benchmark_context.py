@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .automation_state import MORNING_OFFSET, morning_anchor
 from .bc_morning import BASE_SYMBOLS, us_return_features
 from .market_closes import effective_index_eod_frame
 from .reliable_inputs import KST, session_schedule, utc_timestamp
@@ -28,14 +29,14 @@ def issue_window(now):
     current = utc_timestamp(now)
     local = current.tz_convert(KST)
     calendar, _ = session_schedule(local.date() - timedelta(days=21), local.date() + timedelta(days=30))
-    # Choose the session the day's 08:00 job intended, even when it starts after the open.
-    before = calendar[calendar.close_at <= local.normalize() + np.timedelta64(8, "h")]
+    # Choose the session the day's 07:30 job intended, even when it starts after the open.
+    before = calendar[calendar.close_at <= morning_anchor(local)]
     anchor = before.iloc[-1]
     target = calendar[calendar.date > anchor.date].iloc[0]
     return {
         "asof_date": anchor.date, "target_date": target.date, "open_at": target.open_at,
         "issue_kind": "final" if target.date == str(local.date()) else "preliminary",
-        "allowed": local.weekday() != 6 and local.hour >= 8 and current < target.open_at,
+        "allowed": local.weekday() != 6 and local >= morning_anchor(local) and current < target.open_at,
     }
 
 
@@ -68,7 +69,7 @@ def context_features(dates, *, target_date, cutoff, broad_db=None, inputs_db=Non
     dates = pd.DatetimeIndex(dates)
     result = pd.DataFrame(index=dates)
     target_days = dates[1:].append(pd.DatetimeIndex([target_date]))
-    cuts = list((target_days.tz_localize(KST) + np.timedelta64(8, "h")).tz_convert("UTC"))
+    cuts = list((target_days.tz_localize(KST) + MORNING_OFFSET).tz_convert("UTC"))
     cuts[-1] = utc_timestamp(cutoff)
     cuts = pd.DatetimeIndex(cuts)
     if us_csv and Path(us_csv).is_file():

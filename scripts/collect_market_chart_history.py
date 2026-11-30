@@ -101,6 +101,7 @@ YAHOO = {
     "btc": ("BTC-USD", "비트코인", "USD", "USD", "CRYPTOCURRENCY"),
     "eth": ("ETH-USD", "이더리움", "USD", "USD", "CRYPTOCURRENCY"),
 }
+FUTURES = {key for key, spec in YAHOO.items() if spec[4] == "FUTURE"}
 WIDE_YAHOO = frozenset({"usdkrw", "dxy", "wti", "brent", "btc", "eth"})
 CRYPTO_NOTE = "UTC 기준으로 하루가 끝난 뒤 집계하는 일별 종가이며 주말을 포함합니다."
 US_ECON = {
@@ -213,7 +214,6 @@ LOCAL_MARKET = {
     "ewy": ("EWY", "yfinance_poc"),
     "usdkrw": ("YAHOO_USDKRW", "yahoo_chart_unofficial"),
     "dxy": ("YAHOO_DXY", "yahoo_chart_unofficial"),
-    "wti": ("YAHOO_WTI", "yahoo_chart_unofficial"),
     "btc": ("YAHOO_BTC", "yahoo_chart_unofficial"),
     "eth": ("YAHOO_ETH", "yahoo_chart_unofficial"),
 }
@@ -287,9 +287,16 @@ def yahoo_points(key: str, payload: dict, cutoff: datetime) -> Points:
         datetime.fromtimestamp(regular_end, zone).date() == today
         and datetime.fromtimestamp(regular_end, UTC) + timedelta(minutes=15) <= cutoff
     )
+    # Yahoo dates its rolling futures bar by civil day and keeps updating it
+    # after Globex reopens for the next trade date. Only archived daily bars
+    # are suitable here, including when the provider serves a cached quote.
+    last_quote = meta.get("regularMarketTime")
+    quote_day = datetime.fromtimestamp(last_quote, zone).date() if last_quote is not None else today
     points = {}
     for stamp, raw in zip(result["timestamp"], result["indicators"]["quote"][0]["close"], strict=True):
         day = datetime.fromtimestamp(stamp, zone).date()
+        if (instrument == "FUTURE" or crypto) and day >= min(today, quote_day):
+            continue
         value = number(raw)
         valid_close = value is not None and (value > 0 or key in {"wti", "brent"})
         if (crypto or day.weekday() < 5) and (day < today or (not crypto and day == today and closed_today)) and valid_close:
@@ -868,10 +875,28 @@ def export_history(
     warmup = legacy_first - timedelta(days=45)
     seed = output if output.is_file() else (seed or output)
     saved = retained(seed, through)
+    seed_series = read_json(seed).get("series", {})
+    seed_series = seed_series if isinstance(seed_series, dict) else {}
     local = read_sqlite(sqlite, cutoff, first - timedelta(days=45), legacy_first=warmup)
     cached = {key: {**local.get(key, {}), **saved.get(key, {})} for key in SPECS}
-    fresh, archived_releases, verified = source_results(cutoff, first, cached, fetch, public_dir)
+    # Older charts admitted model-cache WTI quotes as closes. Rebuild that
+    # series from Yahoo history once, including holidays absent from the feed.
+    old_wti = seed_series.get("wti")
+    wti_migrated = isinstance(old_wti, dict) and old_wti.get("price_basis") == "completed_daily_close"
+    if saved.get("wti"):
+        cached["wti"] = saved["wti"]
+    fetch_cache = cached if wti_migrated else {**cached, "wti": {}}
+    fresh, archived_releases, verified = source_results(cutoff, first, fetch_cache, fetch, public_dir)
+    wti = fresh.get("wti", {})
+    prior_wti = max((day for day in cached["wti"] if day < cutoff.astimezone(NY).date().isoformat()), default="")
+    if (not wti_migrated and len(wti) >= 650 and max(wti) >= prior_wti
+            and min(wti) <= (first + timedelta(days=14)).isoformat()):
+        cached["wti"] = {}
+        wti_migrated = True
     combined = {key: {**cached[key], **fresh.get(key, {})} for key in SPECS}
+    for key in FUTURES | {"btc", "eth"}:
+        boundary = cutoff.astimezone(UTC if key in {"btc", "eth"} else NY).date().isoformat()
+        combined[key] = {day: value for day, value in combined[key].items() if day < boundary}
     # A missing release month cannot serve as the previous month for the difference.
     combined["us_employment_change"] = {
         **combined["us_employment_change"], **month_over_month(combined["us_employment"]), **fresh["us_employment_change"],
@@ -891,8 +916,13 @@ def export_history(
         combined[f"{key}_volatility"].update(volatility)
 
     releases = release_metadata(public_dir / "economic_history.json", combined, cutoff)
-    seed_series = read_json(seed).get("series", {})
-    seed_series = seed_series if isinstance(seed_series, dict) else {}
+    et = cutoff.astimezone(NY)
+    us_through = et.date() - timedelta(days=et.time() < time(17))
+    _, us_sessions = exchange_schedule("XNYS", us_through - timedelta(days=14), us_through)
+    # On US equity holidays the futures products can have different settlement
+    # schedules. Their last common regular business date is a lower bound.
+    us_business_date = us_sessions[-1].date().isoformat()
+    crypto_date = (cutoff.astimezone(UTC).date() - timedelta(days=1)).isoformat()
     series = {}
     for key, spec in SPECS.items():
         monthly = spec.date_basis == "reference_month"
@@ -907,6 +937,19 @@ def export_history(
             "coverage": {"rows": len(points), "first": points[0][0] if points else None,
                          "last": points[-1][0] if points else None},
         }
+        if key == "wti" and wti_migrated:
+            row["price_basis"] = "completed_daily_close"
+        if key in FUTURES | {"vix", "btc", "eth"}:
+            crypto = key in {"btc", "eth"}
+            expected = crypto_date if crypto else us_business_date
+            confirmed = max(fresh.get(key, {}), default="") >= expected
+            row["status"] = "ready" if confirmed else "pending"
+            row["status_label"] = (
+                ("UTC 일봉 종가 확인" if confirmed else "UTC 일봉 종가 확인 대기") if crypto
+                else ("원천 종가 확인" if confirmed else "원천 종가 확인 대기")
+            )
+            if key not in FUTURES:
+                row["expected_date"] = expected
         if monthly or effective:
             old = seed_series.get(key, {})
             details = retained_releases(old, saved.get(key, {})) if isinstance(old, dict) else {}

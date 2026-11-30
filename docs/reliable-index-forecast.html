@@ -846,7 +846,7 @@ function renderAutomationStatus(data) {
     const dates = Object.entries(run.asof_dates ?? {}).map(([market, date]) => `${market} ${date ?? '확인 불가'}`).join(', ') || '확인 불가';
     return `${label}: 공개 ${formatAutomationTime(run.publication_checked_at)} (한국 시각), 기준 종가일 ${dates}`;
   };
-  return `자동 확인 ${checked} (한국 시각) · ${decision} ${summary('한국', data.korea)} · ${summary('미국', data.us)}. 월~토 08:00 KST에 수집을 시작합니다. 실제 공개 시각은 각 카드에서 확인할 수 있습니다.`;
+  return `자동 확인 ${checked} (한국 시각) · ${decision} ${summary('한국', data.korea)} · ${summary('미국', data.us)}. 월~토 07:30 KST에 수집을 시작합니다. 실제 공개 시각은 각 카드에서 확인할 수 있습니다.`;
 }
 
 function renderForecastGrid(markets, order, now = Date.now()) {
@@ -920,7 +920,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 <script src="assets/market-indicators.js"></script>
 <script src="assets/overseas-market-charts.js?v=20261125-top"></script>
 <script src="assets/cross-assets.js?v=20261123"></script>
-<script src="assets/market-data-explorer.js?v=20261128-history"></script>
+<script src="assets/market-data-explorer.js?v=20261201-close"></script>
 <script src="assets/unofficial-numerics.js?v=20261123"></script>
 <script src="assets/forecast-ranges.js?v=bc-cpu-v1"></script>
 <script src="assets/model-b.js?v=market-tabs"></script>

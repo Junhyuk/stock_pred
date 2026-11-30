@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from roboquant.index_forecast.automation_state import morning_anchor
 from roboquant.index_forecast.dataset import PRICE_FEATURES
 from roboquant.index_forecast.economic_forecast import (
     begin_forward,
@@ -153,7 +154,7 @@ def run_us_reliable_pipeline(observations: pd.DataFrame | str | Path, output_dir
             continue
         anchor_clock = cutoff
         if morning:
-            anchor_clock = cutoff.tz_convert('Asia/Seoul').replace(hour=8, minute=0, second=0, microsecond=0).tz_convert('UTC')
+            anchor_clock = morning_anchor(cutoff.tz_convert('Asia/Seoul')).tz_convert('UTC')
         finished = schedule.loc[pd.to_datetime(schedule.session_close_at, utc=True) <= anchor_clock]
         if finished.empty:
             reasons.append(f"{market}:no_completed_session")

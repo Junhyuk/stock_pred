@@ -302,12 +302,12 @@ def test_prepare_to_predict_runs_real_collectors_forecasts_and_publication_check
 
 
 @pytest.mark.parametrize('clock,allowed', [
-    ('2026-11-15T23:00:00+00:00', True), ('2026-11-16T23:00:00+00:00', True),
-    ('2026-11-17T23:00:00+00:00', True), ('2026-11-18T23:00:00+00:00', True),
-    ('2026-11-19T23:00:00+00:00', True), ('2026-11-20T23:00:00+00:00', True),
-    ('2026-11-21T23:00:00+00:00', False)])
+    ('2026-11-15T22:30:00+00:00', True), ('2026-11-16T22:30:00+00:00', True),
+    ('2026-11-17T22:30:00+00:00', True), ('2026-11-18T22:30:00+00:00', True),
+    ('2026-11-19T22:30:00+00:00', True), ('2026-11-20T22:30:00+00:00', True),
+    ('2026-11-21T22:30:00+00:00', False)])
 def test_scheduled_gate_uses_morning_mode_monday_through_saturday(checkout, clock, allowed):
-    for schedule, mode in [('0 23 * * 0-5', 'morning')]:
+    for schedule, mode in [('30 22 * * 0-5', 'morning')]:
         data = json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--schedule', schedule,
                                       now=clock).stdout.splitlines()[-1])
         assert data['allowed'] is allowed and data['mode'] == mode

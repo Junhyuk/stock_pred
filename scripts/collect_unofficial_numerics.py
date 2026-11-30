@@ -10,6 +10,7 @@ import argparse
 import csv
 import io
 import json
+from tempfile import NamedTemporaryFile
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -364,7 +365,6 @@ def _append_optional(series: list[dict], loader) -> None:
 
 
 def collect(received_at: str | None = None) -> dict:
-    received = received_at or datetime.now(UTC).isoformat()
     series: list[dict] = []
     for market, url in NAVER_TREND.items():
         try:
@@ -394,7 +394,17 @@ def collect(received_at: str | None = None) -> dict:
     _append_optional(series, _latest_us_yields)
     _append_optional(series, _latest_japan_yields)
     _append_optional(series, _latest_korea_yields)
-    return build_payload(series, received_at=received)
+    return build_payload(series, received_at=received_at or datetime.now(UTC).isoformat())
+
+
+def retain_last_observations(payload: dict, previous: dict) -> None:
+    """Keep omitted or delayed series at their original observation and receipt."""
+    rows = {row["id"]: row for row in payload["series"]}
+    for old in previous.get("series", []):
+        key = old["id"]
+        if key not in rows or old["date"] > rows[key]["date"]:
+            rows[key] = {**old, "received_at": old.get("received_at") or previous["received_at"]}
+    payload["series"] = list(rows.values())
 
 
 def main() -> int:
@@ -406,7 +416,12 @@ def main() -> int:
         raise SystemExit("no unofficial numerics received")
     path = Path(args.output)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if path.is_file():
+        retain_last_observations(payload, json.loads(path.read_bytes()))
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as stream:
+        json.dump(payload, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    Path(stream.name).replace(path)
     print(json.dumps({"output": str(path), "count": len(payload["series"])}, ensure_ascii=False))
     return 0
 

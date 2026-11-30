@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
+from roboquant.index_forecast.automation_state import morning_anchor
+
 PROTOCOL = 'after_close_daily_v1'
 LEGACY_PROTOCOL = 'premarket_v1'
 
@@ -22,13 +24,13 @@ def historical_cutoff(close, calendar_name='XKRX') -> pd.Timestamp:
 
 
 def morning_cutoff(close) -> pd.Timestamp:
-    """First scheduled Mon–Sat 08:00 KST after the completed market close."""
+    """First scheduled Mon–Sat 07:30 KST after the completed market close."""
     from datetime import timedelta
     stamp = pd.Timestamp(close)
     if pd.isna(stamp) or stamp.tzinfo is None:
         raise ValueError('completed close must have an explicit timezone')
     local = stamp.tz_convert('Asia/Seoul')
-    candidate = local.to_pydatetime().replace(hour=8, minute=0, second=0, microsecond=0)
+    candidate = morning_anchor(local.to_pydatetime())
     if candidate < local:
         candidate += timedelta(days=1)
     while candidate.weekday() == 6:
@@ -41,7 +43,7 @@ def morning_window_allowed(close, cutoff) -> bool:
     if pd.isna(stamp) or stamp.tzinfo is None:
         return False
     local = stamp.tz_convert('Asia/Seoul')
-    return local.weekday() != 6 and local.hour >= 8 and stamp >= morning_cutoff(close)
+    return local.weekday() != 6 and local >= morning_anchor(local) and stamp >= morning_cutoff(close)
 
 
 def morning_fit_capture_allowed(close, cutoff) -> bool:

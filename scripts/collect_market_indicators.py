@@ -99,13 +99,10 @@ def _source_results(as_of: datetime, ecos_key: str, fsc_key: str) -> tuple[dict,
     operations = {
         "credit": partial(collect_credit_balances, as_of=as_of, api_key=fsc_key or None),
         "us_yields": partial(collect_us_yields, as_of=as_of),
+        "kr_yields": partial(collect_kr_yields, as_of=as_of, api_key=ecos_key or None),
     }
     status = {}
     rows = []
-    if ecos_key:
-        operations["kr_yields"] = partial(collect_kr_yields, as_of=as_of, api_key=ecos_key)
-    else:
-        status["kr_yields"] = {"status": "unavailable", "reason": "missing_credentials"}
 
     with ThreadPoolExecutor(max_workers=len(operations)) as pool:
         futures = {group: pool.submit(operation) for group, operation in operations.items()}

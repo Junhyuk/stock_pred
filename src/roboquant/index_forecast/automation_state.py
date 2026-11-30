@@ -11,12 +11,13 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo('Asia/Seoul')
-MORNING_CRON = '0 23 * * 0-5'
+MORNING_CRON = '30 22 * * 0-5'
+MORNING_OFFSET = timedelta(hours=7, minutes=30)
 FROZEN_FORECAST_MODES = {'postclose', 'morning'}
 ROOT = Path(__file__).resolve().parents[3]
 PUBLIC_NAMES = frozenset({'automation_status.json', 'reliable_index_forecast.json',
@@ -57,10 +58,15 @@ def atomic_json(path, value, *, indent=None):
     os.replace(temporary, path)
 
 
+def morning_anchor(local):
+    """Scheduled local morning on the given date. Live inputs retain their actual receipts."""
+    return local.replace(hour=0, minute=0, second=0, microsecond=0) + MORNING_OFFSET
+
+
 def operation_decision(now, mode):
     local = _utc(now).astimezone(KST)
     if mode == 'morning':
-        reason = 'kst_sunday_excluded' if local.weekday() == 6 else 'before_0800_morning_window' if local.hour < 8 else 'allowed'
+        reason = 'kst_sunday_excluded' if local.weekday() == 6 else 'before_0730_morning_window' if local < morning_anchor(local) else 'allowed'
         return {'allowed': reason == 'allowed', 'kst_date': local.date().isoformat(), 'mode': mode, 'reason': reason}
     if mode == 'postclose' and local.weekday() < 5 and local.hour < 18:
         return {'allowed': False, 'kst_date': local.date().isoformat(), 'mode': mode, 'reason': 'before_1800_postclose_window'}

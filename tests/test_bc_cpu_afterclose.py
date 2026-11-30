@@ -255,7 +255,7 @@ def test_morning_saturday_and_monday_use_same_completed_anchor_but_update_daily(
     monkeypatch.setattr(daily, "forecast_morning_market", predict)
     output = tmp_path / "publish"
     for date in ("2026-11-28", "2026-11-30"):
-        stamp = date + "T08:04:00+09:00"
+        stamp = date + "T07:34:00+09:00"
         manifest = prepared_inputs(tmp_path / date, {"KOSPI": 1030, "KOSDAQ": 1000}, asof="2026-11-27",
                                    received=stamp, cutoff=stamp, operation_mode="morning")
         assert daily.run_prepared(manifest, output, now=stamp, operation_mode="morning")["status"] == "published"
@@ -276,7 +276,7 @@ def test_missing_morning_input_preserves_same_target_baseline_until_retry(tmp_pa
     levels = {"KOSPI": 1030.0, "KOSDAQ": 991.0}
     daily.run_prepared(prepared_inputs(tmp_path / "evening", levels), output, now=NOW)
     evening = payloads(output)[0]
-    stamp = "2026-11-26T08:04:00+09:00"
+    stamp = "2026-11-26T07:34:00+09:00"
     morning = prepared_inputs(tmp_path / "morning", levels, received=stamp, cutoff=stamp,
                               operation_mode="morning")
 
@@ -309,7 +309,7 @@ def test_full_cpu_morning_run(tmp_path):
     dates = us_close_schedule("2018-12-26", "2026-11-26")
     us_dates = dates.loc[dates["symbol"].eq("^GSPC"), "session_date"].tolist()
     assert us_dates[-1] == "2026-11-25"
-    stamp = "2026-11-27T08:04:00+09:00"
+    stamp = "2026-11-27T07:34:00+09:00"
     observations = observations_for(us_dates, (*BASE_SYMBOLS, "KORU"))
     manifest = prepared_inputs(tmp_path, {"KOSPI": 1030, "KOSDAQ": 991}, asof="2026-11-26", received=stamp,
                                cutoff=stamp, operation_mode="morning", observations=observations,

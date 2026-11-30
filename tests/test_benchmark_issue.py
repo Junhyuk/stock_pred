@@ -25,9 +25,10 @@ from scripts import run_benchmark_forecasts as runner
 
 
 def test_clock_holiday_and_duplicate_target_stage():
-    saturday = issue_window("2026-11-28T08:06:00+09:00")
-    monday = issue_window("2026-11-30T08:07:00+09:00")
-    holiday = issue_window("2026-12-25T08:04:00+09:00")
+    assert not issue_window("2026-11-28T07:29:59+09:00")["allowed"]
+    saturday = issue_window("2026-11-28T07:30:00+09:00")
+    monday = issue_window("2026-11-30T07:34:00+09:00")
+    holiday = issue_window("2026-12-25T07:34:00+09:00")
     assert (saturday["target_date"], saturday["issue_kind"]) == ("2026-11-30", "preliminary")
     assert (monday["asof_date"], monday["target_date"], monday["issue_kind"]) == ("2026-11-27", "2026-11-30", "final")
     assert saturday["allowed"] and monday["allowed"] and holiday["issue_kind"] == "preliminary"
@@ -143,7 +144,7 @@ def test_four_markets_extreme_cpu_path(tmp_path):
     from roboquant.index_forecast.us_market_inputs import us_close_schedule
     from scripts import run_bc_cpu_afterclose
 
-    stamp = "2026-11-27T08:04:00+09:00"
+    stamp = "2026-11-27T07:34:00+09:00"
     sessions, _ = session_schedule("2020-08-01", "2026-11-26")
     us = us_close_schedule("2018-12-26", "2026-11-26")
     obs = observations_for(us.loc[us.symbol.eq("^GSPC"), "session_date"].tolist(), (*BASE_SYMBOLS, "KORU"))
@@ -177,3 +178,17 @@ def test_four_markets_extreme_cpu_path(tmp_path):
     print(f"CPU_TIMING four markets, Model C triggered: broad B/C={split-start:.2f}s, "
           f"two benchmarks A/B/C cold={done-split:.2f}s, combined={done-start:.2f}s")
     assert done - start < 60
+
+
+def test_benchmark_history_uses_0730_and_live_row_uses_actual_completion(monkeypatch, tmp_path):
+    import roboquant.index_forecast.benchmark_context as context
+    path = tmp_path / "input.csv"
+    path.write_text("symbol\nunit\n")
+    captured = []
+    def observed(rows, cutoffs, symbols):
+        captured.extend(cutoffs.tz_convert("Asia/Seoul").strftime("%H:%M:%S"))
+        return np.zeros((len(cutoffs), len(symbols)))
+    monkeypatch.setattr(context, "us_return_features", observed)
+    context.context_features(["2026-11-24", "2026-11-25"], target_date="2026-11-26",
+                             cutoff="2026-11-26T07:41:12+09:00", us_csv=path)
+    assert captured == ["07:30:00", "07:41:12"]

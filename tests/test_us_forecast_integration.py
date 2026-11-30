@@ -26,11 +26,11 @@ def settings():
         bootstrap_samples=30, bootstrap_block_days=5, min_oos_rows=15, model_families=("linear",))
 
 
-def fixture(tmp_path):
+def fixture(tmp_path, *, received_at="2026-10-23T23:00:00Z"):
     dates = pd.bdate_range(end="2026-10-23", periods=190)
     rng = np.random.default_rng(72)
     prices = pd.DataFrame({"session_date": dates.strftime("%Y-%m-%d"), "close": 2000 * np.exp(np.cumsum(rng.normal(0, .01, len(dates)))),
-                           "source": "secondary_fixture", "published_at": None, "ingested_at": "2026-10-23T23:00:00Z"})
+                           "source": "secondary_fixture", "published_at": None, "ingested_at": received_at})
     path = tmp_path / "kr.sqlite"
     with sqlite3.connect(path) as conn:
         pd.concat([prices.assign(index_code=market) for market in ("KOSPI", "KOSDAQ")]).to_sql("index_eod", conn, index=False)
@@ -39,7 +39,7 @@ def fixture(tmp_path):
     for symbol, group in schedule.groupby("symbol"):
         closes = 100 * np.exp(np.cumsum(rng.normal(0, .012, len(group))))
         rows.extend({"symbol": symbol, "session_date": day, "close": close, "source": "fixture", "source_url": "https://example.test/",
-                     "fetched_at": "2026-10-23T23:00:00Z"} for day, close in zip(group.session_date, closes, strict=True))
+                     "fetched_at": received_at} for day, close in zip(group.session_date, closes, strict=True))
     us = normalize_us_observations(pd.DataFrame(rows))["observations"]
     return path, dates.append(pd.DatetimeIndex(["2026-10-26"])), us
 

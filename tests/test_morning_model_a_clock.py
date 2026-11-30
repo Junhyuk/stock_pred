@@ -18,10 +18,10 @@ def local(value):
 
 
 @pytest.mark.parametrize(('close', 'want'), [
-    ('2026-11-26T15:30:00', '2026-11-27T08:00:00'),
-    ('2026-11-27T15:30:00', '2026-11-28T08:00:00'),
-    ('2026-11-28T06:00:00', '2026-11-28T08:00:00'),
-    ('2026-11-28T15:30:00', '2026-11-30T08:00:00'),
+    ('2026-11-26T15:30:00', '2026-11-27T07:30:00'),
+    ('2026-11-27T15:30:00', '2026-11-28T07:30:00'),
+    ('2026-11-28T06:00:00', '2026-11-28T07:30:00'),
+    ('2026-11-28T15:30:00', '2026-11-30T07:30:00'),
 ])
 def test_first_morning_capture_clock_handles_friday_saturday_and_us_close(close, want):
     assert postclose.morning_cutoff(local(close)) == pd.Timestamp(local(want))
@@ -29,18 +29,18 @@ def test_first_morning_capture_clock_handles_friday_saturday_and_us_close(close,
 
 def test_morning_capture_only_on_first_scheduled_date():
     anchor = local('2026-11-27T15:30:00')
-    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:59:59'))
-    assert postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T08:03:00'))
-    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-30T08:03:00'))
+    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:29:59'))
+    assert postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:33:00'))
+    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-30T07:33:00'))
 
 
 @pytest.mark.parametrize(('asof', 'now', 'expected', 'target'), [
-    ('2026-11-27', '2026-11-28T07:59:59', 'blocked_issuance_window', '2026-11-30'),
-    ('2026-11-27', '2026-11-28T08:03:00', 'ready', '2026-11-30'),
-    ('2026-11-27', '2026-11-29T08:03:00', 'blocked_issuance_window', '2026-11-30'),
-    ('2026-11-27', '2026-11-30T08:03:00', 'ready', '2026-11-30'),
+    ('2026-11-27', '2026-11-28T07:29:59', 'blocked_issuance_window', '2026-11-30'),
+    ('2026-11-27', '2026-11-28T07:33:00', 'ready', '2026-11-30'),
+    ('2026-11-27', '2026-11-29T07:33:00', 'blocked_issuance_window', '2026-11-30'),
+    ('2026-11-27', '2026-11-30T07:33:00', 'ready', '2026-11-30'),
     ('2026-11-27', '2026-11-30T09:00:00', 'blocked_issuance_deadline', '2026-11-30'),
-    ('2026-11-26', '2026-11-28T08:03:00', 'blocked_stale_input', None),
+    ('2026-11-26', '2026-11-28T07:33:00', 'blocked_stale_input', None),
 ])
 def test_morning_uses_actual_cutoff_and_latest_kr_close(asof, now, expected, target):
     context = resolve_forecast_context(asof, now=local(now), sessions=SESSIONS,
@@ -54,7 +54,7 @@ def test_morning_uses_actual_cutoff_and_latest_kr_close(asof, now, expected, tar
 
 
 def test_legacy_postclose_does_not_accept_morning_implicitly():
-    result = resolve_forecast_context('2026-11-27', now=local('2026-11-28T08:03:00'),
+    result = resolve_forecast_context('2026-11-27', now=local('2026-11-28T07:33:00'),
                                       sessions=SESSIONS, issuance_protocol=PROTOCOL)
     assert result['status'] == 'blocked_issuance_window'
 
@@ -102,14 +102,14 @@ def test_us_morning_uses_latest_completed_session_and_actual_frozen_cutoff(tmp_p
     from dataclasses import asdict
     from test_us_forecast_integration import fixture, settings
     from roboquant.index_forecast.us_market_pipeline import run_us_reliable_pipeline
-    _, _, observations = fixture(tmp_path)
-    prepared = '2026-10-23T23:05:00+00:00'
+    _, _, observations = fixture(tmp_path, received_at="2026-10-23T22:34:00Z")
+    prepared = '2026-10-23T22:35:00+00:00'
     result = run_us_reliable_pipeline(
         observations, tmp_path / 'us',
         config={'issuance_protocol': PROTOCOL, 'operation_mode': 'morning',
                 'prepared_inputs': {'prepared_at': prepared}, 'markets': ['US_SPX'],
                 'settings': asdict(settings())},
-        now=pd.Timestamp('2026-10-23T23:10:00Z').to_pydatetime())
+        now=pd.Timestamp('2026-10-23T22:40:00Z').to_pydatetime())
     assert len(result['markets']) == 1
     context = result['markets'][0]['context']
     assert context['asof_date'] == '2026-10-23'

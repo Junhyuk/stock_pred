@@ -14,15 +14,15 @@ WORKFLOW = ROOT / ".github" / "workflows" / "premarket-research-forecast.yml"
 PUSH_FORECAST = ROOT / "scripts" / "push_forecast_commit.sh"
 
 
-def test_forecast_workflow_runs_once_at_0800_kst_monday_through_saturday():
+def test_forecast_workflow_runs_once_at_0730_kst_monday_through_saturday():
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert text.count('cron: "0 23 * * 0-5"') == 1
+    assert text.count('cron: "30 22 * * 0-5"') == 1
     assert text.count('cron:') == 1
-    # Sunday-Friday at 23:00 UTC is Monday-Saturday at 08:00 in Seoul.
-    sunday = datetime(2026, 11, 22, 23, tzinfo=UTC)
+    # Sunday-Friday at 22:30 UTC is Monday-Saturday at 07:30 in Seoul.
+    sunday = datetime(2026, 11, 22, 22, 30, tzinfo=UTC)
     local = [(sunday + timedelta(days=day)).astimezone(ZoneInfo("Asia/Seoul")) for day in range(6)]
     assert [stamp.weekday() for stamp in local] == [0, 1, 2, 3, 4, 5]
-    assert {(stamp.hour, stamp.minute) for stamp in local} == {(8, 0)}
+    assert {(stamp.hour, stamp.minute) for stamp in local} == {(7, 30)}
     assert 'schedule:' not in (ROOT / '.github/workflows/premarket-smoke.yml').read_text()
     assert text.index('--phase freeze') < text.index('--phase wait') < text.index('--phase inputs')
     assert "steps.operation.outputs.mode == 'daily'\n        run: python scripts/accuracy_operation.py --phase wait --mode daily" in text
@@ -63,9 +63,10 @@ def test_pages_deploy_follows_successful_default_branch_push():
     assert text.index("bash scripts/push_forecast_commit.sh") < text.rindex("echo 'published=true'")
     assert "steps.bc_cpu.outputs.redeploy" in text
     assert "needs.forecast.outputs.published == 'true'" in text
-    assert "actions/deploy-pages@v4" in text
+    deployment = (ROOT / ".github/workflows/github-pages.yml").read_text()
+    assert "actions/deploy-pages@v4" in deployment
     assert "--phase status" in text
-    assert "Stage only tracked reviewed Pages files" in text
+    assert "Stage only tracked reviewed Pages files" in deployment
     assert "--news-context" not in text
 
 

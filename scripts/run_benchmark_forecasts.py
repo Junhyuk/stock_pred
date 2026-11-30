@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-from roboquant.index_forecast.automation_state import atomic_json
+from roboquant.index_forecast.automation_state import atomic_json, morning_anchor
 from roboquant.index_forecast.bc_publication import read_payload, valid_pair
 from roboquant.index_forecast.benchmark_context import (
     FEATURE_COLUMNS,
@@ -205,7 +205,7 @@ def publish(private, output, *, broad_db=None, inputs_db=None, us_csv=None, now=
         prior = {}
     if not valid_benchmark_payload(prior):
         prior = {}
-    if not window["allowed"] and prior:
+    if not window["allowed"]:
         return {"status": "outside_premarket_window", "target_date": window["target_date"]}
     moves = live_trigger(output.parent, window, cutoff, broad_db)
     trigger = trigger_value(moves)
@@ -281,7 +281,7 @@ def research(private, *, broad_db, inputs_db, us_csv):
             sessions, _ = session_schedule(hist.index[0].date(), anchor + timedelta(days=21))
             dates = pd.DatetimeIndex(sessions.loc[sessions.date <= str(anchor), "date"])
             target = sessions.loc[sessions.date > str(anchor), "date"].iloc[0]
-            last_replay_cut = min(utc_timestamp(target + "T08:00:00+09:00"), now)
+            last_replay_cut = min(morning_anchor(pd.Timestamp(target, tz=KST)).tz_convert("UTC"), now)
             context = context_features(dates, target_date=target, cutoff=last_replay_cut, broad_db=broad_db,
                                        inputs_db=inputs_db, us_csv=us_csv)
             frame = add_context(hist, context, market, {})

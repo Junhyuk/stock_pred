@@ -106,7 +106,7 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
     if not state.operation_decision(current, operation_mode)["allowed"]:
         return {"status": window_status}
     if morning:
-        start = local.normalize() + timedelta(hours=8)
+        start = state.morning_anchor(local)
         completed_sessions = schedule.loc[schedule["close_at"] <= start]
         if completed_sessions.empty:
             return {"status": "not_ready", "reason": "no_completed_kr_session"}

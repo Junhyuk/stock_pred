@@ -102,8 +102,8 @@ def test_scheduled_auto_uses_morning_mode_and_refreshes_on_saturday(tmp_path):
     checkout = Checkout(tmp_path / 'checkout')
     def gate(clock):
         return json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--mode', 'auto',
-                                       '--schedule', '0 23 * * 0-5', now=clock).stdout)
-    saturday = gate('2026-11-27T23:00:00+00:00')
+                                       '--schedule', '30 22 * * 0-5', now=clock).stdout)
+    saturday = gate('2026-11-27T22:30:00+00:00')
     assert saturday['kst_date'] == '2026-11-28'
     assert saturday['mode'] == 'morning'
     assert saturday['collect'] and saturday['forecast_requested'] and saturday['frozen_forecast']

@@ -86,11 +86,12 @@ def resolve_forecast_context(asof_date: Any, *, now: datetime | None = None,
         schedule, source = session_schedule(local_day - timedelta(days=45),
                                              local_day + timedelta(days=45), sessions)
         schedule = schedule.dropna(subset=["close_at"]).sort_values("date")
-        # A delayed invocation belongs to its 08:00 cycle and cannot roll its
+        # A delayed invocation belongs to its 07:30 cycle and cannot roll its
         # anchor forward after the target opens or closes later the same day.
         anchor_clock = issued
         if issuance_protocol == 'after_close_daily_v1' and operation_mode == 'morning':
-            anchor_clock = issued.tz_convert(KST).replace(hour=8, minute=0, second=0, microsecond=0).tz_convert('UTC')
+            from roboquant.index_forecast.automation_state import morning_anchor
+            anchor_clock = morning_anchor(issued.tz_convert(KST)).tz_convert('UTC')
         closed = schedule.loc[schedule["close_at"] <= anchor_clock]
         if closed.empty:
             raise ValueError("no completed session in available exchange calendar")

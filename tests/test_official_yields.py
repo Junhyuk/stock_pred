@@ -120,3 +120,16 @@ def test_both_collectors_reject_naive_asof():
     ):
         with pytest.raises(ValueError):
             fn()
+
+
+def test_public_ecos_uses_ten_row_page_and_excludes_current_korean_date():
+    def download(url):
+        assert "/sample/json/kr/1/10/817Y002/D/20261109/20261118/" in url
+        code = url.rsplit("/", 1)[1]
+        return ecos(code, oy.ECOS_ITEMS[code][1], ["20261118"]), RECEIPT
+
+    with patch.object(oy, "_download", side_effect=download):
+        rows = oy.collect_kr_yields(as_of=ASOF, api_key=None)
+    assert len(rows) == 3
+    assert all(r["received_at"] == RECEIPT and r["source"] == "bok_ecos_817Y002"
+               and r["observation_date"] == "2026-11-18" for r in rows)

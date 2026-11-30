@@ -15,10 +15,10 @@ def workflow():
 
 def test_indicators_share_existing_morning_clock_and_private_cache_window():
     config = workflow()
-    assert config["on"]["schedule"] == [{"cron": "0 23 * * 0-5"}]
-    assert len(config["jobs"]) == 2
+    assert config["on"]["schedule"] == [{"cron": "30 22 * * 0-5"}]
+    assert set(config["jobs"]) == {"market_data", "forecast", "deploy_market", "deploy"}
     assert config["concurrency"]["cancel-in-progress"] == "false"
-    steps = config["jobs"]["forecast"]["steps"]
+    steps = config["jobs"]["market_data"]["steps"]
     names = [step["name"] for step in steps]
     collector = next(step for step in steps if step["name"] == "Collect bounded market indicators")
     assert collector["if"] == "steps.operation.outputs.collect == 'true'"
@@ -28,7 +28,7 @@ def test_indicators_share_existing_morning_clock_and_private_cache_window():
     assert "--sqlite data/processed/robo_session_inputs.sqlite" in collector["run"]
     assert names.index("Open private cache") < names.index(collector["name"])
     assert names.index(collector["name"]) < names.index(
-        "Seal preparation checkpoint before waiting"
+        "Seal market collector state"
     )
 
 

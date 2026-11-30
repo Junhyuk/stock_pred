@@ -84,20 +84,22 @@ def test_cfd_chart_refresh_runs_after_forecasting_and_before_pages_staging():
 
 
 def test_both_pages_deployments_stage_chart_database_before_artifact_upload():
-    for workflow in ("premarket-research-forecast.yml", "github-pages.yml"):
-        steps = yaml.safe_load(WORKFLOWS[workflow])["jobs"]["deploy"]["steps"]
-        [stage_index] = [
-            i for i, step in enumerate(steps)
-            if "scripts/stage_market_indicator_pages.py" in step.get("run", "")
-        ]
-        [upload_index] = [
-            i for i, step in enumerate(steps)
-            if step.get("uses", "").startswith("actions/upload-pages-artifact@")
-        ]
-        assert stage_index < upload_index, workflow
-        assert "--output-dir _site" in steps[stage_index]["run"]
-        assert steps[upload_index]["with"]["path"] == "_site"
-
+    forecast = yaml.safe_load(WORKFLOWS["premarket-research-forecast.yml"])["jobs"]
+    for name in ("deploy_market", "deploy"):
+        assert forecast[name]["uses"] == "./.github/workflows/github-pages.yml"
+    workflow = "github-pages.yml"
+    steps = yaml.safe_load(WORKFLOWS[workflow])["jobs"]["deploy"]["steps"]
+    [stage_index] = [
+        i for i, step in enumerate(steps)
+        if "scripts/stage_market_indicator_pages.py" in step.get("run", "")
+    ]
+    [upload_index] = [
+        i for i, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/upload-pages-artifact@")
+    ]
+    assert stage_index < upload_index, workflow
+    assert "--output-dir _site" in steps[stage_index]["run"]
+    assert steps[upload_index]["with"]["path"] == "_site"
 
 def test_cfd_chart_contracts_run_in_read_only_smoke():
     smoke = yaml.safe_load(WORKFLOWS["premarket-smoke.yml"])
@@ -131,4 +133,4 @@ def test_cpu_bc_uses_existing_daily_snapshot_and_bounded_step():
     assert "steps.prices.outputs.prepared_manifest" in cpu["run"]
     assert '--operation-mode "${{ steps.operation.outputs.mode }}"' in cpu["run"]
     assert steps.index(cpu) < next(i for i, step in enumerate(steps) if step.get("id") == "publish")
-    assert config[True]["schedule"] == [{"cron": "0 23 * * 0-5"}]
+    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}]

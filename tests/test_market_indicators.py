@@ -42,6 +42,15 @@ def observation(
     }
 
 
+@pytest.fixture(autouse=True)
+def public_ecos(monkeypatch):
+    def collect(*, as_of, api_key):
+        assert api_key is None
+        return [observation(f"KR_YIELD_{years}Y", 3.67, "bok_ecos_817Y002",
+                            **NEWER_THAN_SEED) for years in (1, 3, 10)]
+    monkeypatch.setattr(tracker, "collect_kr_yields", collect)
+
+
 def test_credit_failure_does_not_discard_successful_yield_collection(monkeypatch, tmp_path):
     def unavailable(**_):
         raise CreditSourceError("upstream unavailable")
@@ -57,7 +66,7 @@ def test_credit_failure_does_not_discard_successful_yield_collection(monkeypatch
         sqlite=db, output=output, seed=output, ecos_key="", fsc_key=""
     )
     assert report["sources"]["credit"] == {"status": "unavailable", "reason": "source_error"}
-    assert report["observations"][0]["value"] == 4.84
+    assert next(row for row in report["observations"] if row["series"] == "US_YIELD_3Y")["value"] == 4.84
 
 
 def test_partial_run_keeps_market_chart_and_appends_keyless_source(monkeypatch, tmp_path, seed):
@@ -86,7 +95,7 @@ def test_partial_run_keeps_market_chart_and_appends_keyless_source(monkeypatch, 
         sqlite=db, output=output, seed=seed, ecos_key="", fsc_key=""
     )
 
-    assert report["sources"]["kr_yields"]["reason"] == "missing_credentials"
+    assert report["sources"]["kr_yields"] == {"status": "ready", "reason": None}
     assert report["sources"]["credit"]["status"] == "partial"
     assert (output / "margin_credit_chart.json").read_bytes() == (
         seed / "margin_credit_chart.json"

@@ -23,6 +23,8 @@ def _provider(symbol, dated_prices, *, share_type=None, splits=None):
                     "meta": {
                         "symbol": symbol,
                         "currency": "USD",
+                        "dataGranularity": "1d",
+                        "regularMarketTime": int(datetime.fromisoformat(max(days) + "T21:00:00Z").timestamp()),
                         "exchangeTimezoneName": "America/New_York",
                         "exchangeName": "NMS" if symbol == "SKHY" else "PCX",
                         "instrumentType": share_type or ("EQUITY" if symbol == "SKHY" else "ETF"),
@@ -82,13 +84,16 @@ def test_collector_retains_only_the_failed_series(tmp_path):
     first = exporter.export_chart(output, as_of=CHECK, fetch=good)
     assert first["status"] == "ready"
 
+    later = CHECK.replace(hour=13)
+
     def partial(symbol):
         if symbol == "KORU":
             raise OSError("provider unavailable")
-        return _provider(symbol, [("2026-11-23", 13), ("2026-11-24", 12)]), CHECK
+        return _provider(symbol, [("2026-11-23", 13), ("2026-11-24", 12)]), later
 
-    second = exporter.export_chart(output, as_of=CHECK, fetch=partial)
+    second = exporter.export_chart(output, as_of=later, fetch=partial)
     assert second["status"] == "partial"
+    assert second["checked_at"] == first["checked_at"]
     assert second["instruments"]["KORU"]["status"] == "stale"
     assert second["instruments"]["KORU"]["points"] == first["instruments"]["KORU"]["points"]
     assert second["instruments"]["KORU"]["last_session"] == "2026-11-24"
@@ -108,3 +113,29 @@ def test_chart_files_are_reviewed_public_payloads(tmp_path):
     workflow = (root / ".github/workflows/premarket-research-forecast.yml").read_text()
     for name in names:
         assert f"--output docs/data/{name}" in workflow
+
+
+def test_monday_recheck_has_actual_receipt_without_changing_content_timestamp(tmp_path):
+    path = tmp_path / "overseas.json"
+    friday = datetime(2026, 11, 27, 19, tzinfo=UTC)
+    # Monday 07:30 KST still uses Friday's shortened U.S. session.
+    monday = datetime(2026, 11, 29, 22, 30, tzinfo=UTC)
+
+    def verify(cutoff):
+        def fetch(symbol):
+            return _provider(symbol, [("2026-11-25", 12), ("2026-11-27", 11)]), cutoff
+        return exporter.export_chart(path, as_of=cutoff, fetch=fetch)
+
+    first = verify(friday)
+    checked = verify(monday)
+    assert checked["expected_session"] == "2026-11-27"
+    assert checked["generated_at"] == first["generated_at"]
+    assert checked["checked_at"] == monday.isoformat()
+    assert verify(monday.replace(minute=45)) == checked
+
+
+def test_receipt_after_close_cannot_certify_a_cached_intraday_quote():
+    payload = _provider("SKHY", [("2026-11-23", 12), ("2026-11-24", 11)])
+    payload["chart"]["result"][0]["meta"]["regularMarketTime"] = _timestamp("2026-11-24")
+    rows = exporter.market_points("SKHY", payload, CHECK)
+    assert rows == [{"date": "2026-11-23", "close": 12}]

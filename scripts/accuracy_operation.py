@@ -300,7 +300,7 @@ def main():
             fresh = [row['market'] for row in new if prepared_at and state._utc(row['publication_checked_at']) >= state._utc(prepared_at)]
             result.update(forecast_step_outcomes=outcomes, new_usable_forecast_markets=fresh,
                 reason='partial_forecast_failure:' + ','.join(failed) if failed else 'new_research_forecasts_published' if fresh else 'no_new_usable_forecast; current_closes_independent')
-            result.update(next_scheduled_cutoff='08:00 Asia/Seoul; Monday-Saturday',
+            result.update(next_scheduled_cutoff='07:30 Asia/Seoul; Monday-Saturday',
                           prepared_input_policy='Actual completed collection snapshot cutoff; independent market targets; immutable receipts.')
         result['daily_completed_date'] = (completed_publication_date(result)
             or previous.get('daily_completed_date') or completed_publication_date(previous))
