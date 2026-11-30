@@ -1,21 +1,21 @@
 {
-  "asof_date": "2026-11-27",
+  "asof_date": "2026-11-30",
   "c_trigger": {
     "moves": {
-      "KOSDAQ": 0.08125543304204602,
-      "KOSPI": 0.04340073993729848
+      "KOSDAQ": 0.03887219847952721,
+      "KOSPI": 0.062146030661068254
     },
     "status": "triggered"
   },
-  "cutoff": "2026-11-29T23:06:28.116004+00:00",
+  "cutoff": "2026-11-30T23:07:19.856737+00:00",
   "issue_kind": "final",
-  "issued_at": "2026-11-29T23:06:29.388605+00:00",
+  "issued_at": "2026-11-30T23:07:21.757825+00:00",
   "markets": {
     "KOSDAQ150": {
-      "asof_date": "2026-11-27",
+      "asof_date": "2026-11-30",
       "chart": {},
       "close": null,
-      "cutoff": "2026-11-29T23:06:28.116004+00:00",
+      "cutoff": "2026-11-30T23:07:19.856737+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -28,7 +28,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         },
@@ -38,7 +38,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         },
@@ -48,7 +48,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         }
@@ -75,13 +75,13 @@
       "reason": "credential_missing",
       "source": null,
       "status": "not_ready",
-      "target_date": "2026-11-30"
+      "target_date": "2026-12-01"
     },
     "KOSPI200": {
-      "asof_date": "2026-11-27",
+      "asof_date": "2026-11-30",
       "chart": {},
       "close": null,
-      "cutoff": "2026-11-29T23:06:28.116004+00:00",
+      "cutoff": "2026-11-30T23:07:19.856737+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -94,7 +94,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         },
@@ -104,7 +104,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         },
@@ -114,7 +114,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 0,
+          "missing_final": 1,
           "model_version": null,
           "n": 0
         }
@@ -141,9 +141,9 @@
       "reason": "credential_missing",
       "source": null,
       "status": "not_ready",
-      "target_date": "2026-11-30"
+      "target_date": "2026-12-01"
     }
   },
   "schema_version": 1,
-  "target_date": "2026-11-30"
+  "target_date": "2026-12-01"
 }
