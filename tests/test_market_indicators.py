@@ -153,3 +153,30 @@ def test_validated_market_split_extends_graph_and_source_failure_is_redacted(
     assert all(len(rows) == 90 for rows in chart["markets"].values())
     with sqlite3.connect(db) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone() == ("ok",)
+
+
+def test_existing_runner_cache_imports_newer_public_receipt_once_without_replaying_chart(monkeypatch, tmp_path, seed):
+    output, db = tmp_path / "public", tmp_path / "private.sqlite"
+
+    def offline(**_):
+        raise CreditSourceError("upstream unavailable")
+
+    monkeypatch.setattr(tracker, "collect_credit_balances", offline)
+    monkeypatch.setattr(tracker, "collect_us_yields", lambda **_: [])
+    monkeypatch.setattr(tracker, "collect_kr_yields", lambda **_: [])
+    first = tracker.collect_indicators(sqlite=db, output=output, seed=seed, ecos_key="", fsc_key="")
+    public_row = observation("MARGIN_CREDIT_BALANCE", 24_989_131_000_000, "kofia_freesis_margin_credit",
+                             unit="KRW", **NEWER_THAN_SEED)
+    for row in first["observations"]:
+        if row["market"] == "GLOBAL" and row["series"] == "MARGIN_CREDIT_BALANCE":
+            row.update(public_row)
+    (output / tracker.STATUS_FILE).write_text(json.dumps(first))
+    # With a restored private database only the reviewed status rows are needed.
+    (output / tracker.CHART_FILE).write_text("not read during warm restore")
+    for inserted in (1, 0):
+        report = tracker.collect_indicators(sqlite=db, output=output, seed=output, ecos_key="", fsc_key="")
+        actual = next(row for row in report["observations"] if row["market"] == "GLOBAL" and row["series"] == tracker.MARGIN)
+        assert actual["value"] == public_row["value"] and actual["tracking_status"] == "retained"
+        assert actual["received_at"] == "2026-11-24T10:00:00.000000+00:00"
+        assert report["inserted"] == inserted
+        assert report["sources"]["credit"]["status"] == "unavailable"

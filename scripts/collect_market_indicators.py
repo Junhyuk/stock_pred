@@ -59,7 +59,7 @@ def _official(row: dict) -> bool:
     return row["source"] in OFFICIAL.get(GROUP.get(_key(row)), ()) and row["is_final"] is not False
 
 
-def _read_seed(seed: Path) -> list[dict]:
+def _read_seed(seed: Path, *, include_chart: bool) -> list[dict]:
     rows = []
     status = seed / STATUS_FILE
     if status.is_file():
@@ -67,7 +67,7 @@ def _read_seed(seed: Path) -> list[dict]:
         if saved.get("schema_version") == SCHEMA:
             rows.extend(row for row in saved["observations"] if _official(row))
     chart = seed / CHART_FILE
-    if chart.is_file():
+    if include_chart and chart.is_file():
         saved = json.loads(chart.read_bytes())
         if (
             saved.get("schema_version") == "margin_credit_chart_v1"
@@ -162,8 +162,10 @@ def collect_indicators(
         raise ValueError("The private SQLite path must be outside the public directories")
     started = datetime.now(UTC)
     source_status, obtained = _source_results(started, ecos_key, fsc_key)
-    warm_start = [] if sqlite.is_file() else _read_seed(seed)
-    inserted = append_inputs(sqlite, pd.DataFrame(warm_start + obtained, columns=COLUMNS))
+    # A reviewed public observation can be newer than an encrypted runner
+    # cache. Preserve its original receipt even during a provider outage.
+    seed_rows = _read_seed(seed, include_chart=not sqlite.is_file())
+    inserted = append_inputs(sqlite, pd.DataFrame(seed_rows + obtained, columns=COLUMNS))
     finished = datetime.now(UTC)
     observations = _latest_observations(sqlite, as_of=finished, obtained=obtained)
     report = {

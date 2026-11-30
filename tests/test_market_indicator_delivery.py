@@ -57,13 +57,18 @@ def test_real_public_sqlite_is_reproducible_with_complete_catalog_and_treasury(t
                 "SELECT metadata_json,first_date,last_date FROM series WHERE id=?", (item["id"],)
             ).fetchone()
             expected_meta = {k: v for k, v in item.items() if k not in ("points", "missing_dates")}
+            archive = catalog.get("observation_archive", {}).get(item["id"], {})
+            for field in ("release_dates", "release_urls"):
+                if field in archive:
+                    expected_meta[field] = {**archive[field], **expected_meta.get(field, {})}
             assert json.loads(meta) == expected_meta
             assert "points" not in json.loads(meta)
             rows = dict(
                 db.execute("SELECT date,value FROM observations WHERE series_id=?", (item["id"],))
             )
-            assert all(rows[d] == v for d, v in item["points"])
-            assert all(rows[d] is None for d in item["missing_dates"])
+            expected_rows = {**dict(archive.get("points", [])), **dict(item["points"]),
+                             **dict.fromkeys(item["missing_dates"])}
+            assert all(rows[day] == value for day, value in expected_rows.items())
             assert (first_day, last_day) == (
                 min((d for d in rows if rows[d] is not None), default=None),
                 max((d for d in rows if rows[d] is not None), default=None),
