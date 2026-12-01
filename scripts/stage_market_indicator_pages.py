@@ -9,10 +9,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -26,12 +28,39 @@ from scripts.export_market_indicator_sqlite import (
 )
 
 
-def download(base_url, filename, destination, limit):
-    with urlopen(f"{base_url.rstrip('/')}/{filename}", timeout=15) as response:
+def download(base_url, filename, destination, limit, request_id=None):
+    url = f"{base_url.rstrip('/')}/{filename}"
+    request = (Request(f"{url}?release_check={request_id}", headers={"Cache-Control": "no-cache"})
+               if request_id else url)
+    with urlopen(request, timeout=15) as response:
         data = response.read(limit + 1)
     if not 0 < len(data) <= limit:
         raise ValueError(f"invalid response length for {filename}")
     (destination / filename).write_bytes(data)
+
+
+def fetch_previous_pair(base_url, destination, *, allow_missing):
+    """Verify two CDN resources from the same publication before using either."""
+    remote = base_url.startswith(("http://", "https://"))
+    attempts = 3 if remote else 1
+    only_missing_manifests = True
+    for attempt in range(attempts):
+        request_id = uuid4().hex if remote else None
+        try:
+            download(base_url, MANIFEST, destination, 4096, request_id)
+            only_missing_manifests = False
+            download(base_url, DATABASE, destination, MAX_SIZE, request_id)
+            return verify_pair(destination)
+        except (OSError, ValueError) as error:
+            if not isinstance(error, HTTPError) or error.code != 404:
+                only_missing_manifests = False
+            if attempt + 1 == attempts:
+                if allow_missing and only_missing_manifests:
+                    return None  # First release, with no manifest on any attempt.
+                raise
+            logging.warning("Previous Pages pair unavailable or inconsistent, retrying both files (%d/%d)",
+                            attempt + 1, attempts)
+            time.sleep(attempt + 1)
 
 
 def source_dates(directory):
@@ -48,22 +77,15 @@ def prepare_publication(data_dir, stage, previous, base_url, *, require_current=
         if require_current:
             raise
         logging.exception("Chart generation failed, checking the previously deployed public pair")
-        download(base_url, MANIFEST, previous, 4096)
-        download(base_url, DATABASE, previous, MAX_SIZE)
-        verify_pair(previous)
+        fetch_previous_pair(base_url, previous, allow_missing=False)
         return previous
 
     # A code-only rebuild (or a different SQLite runtime) can change bytes without
     # changing the source catalog's timestamp. The native client requires a new
     # timestamp for a different digest, and rejects replay of an older release.
-    try:
-        download(base_url, MANIFEST, previous, 4096)
-    except HTTPError as error:
-        if error.code == 404:
-            return stage  # No prior manifest on first release.
-        raise
-    download(base_url, DATABASE, previous, MAX_SIZE)
-    manifest = verify_pair(previous)
+    manifest = fetch_previous_pair(base_url, previous, allow_missing=True)
+    if manifest is None:
+        return stage
     as_of, source_time = source_dates(stage)
     previous_as_of, previous_source = source_dates(previous)
     if as_of < previous_as_of or source_time < previous_source:

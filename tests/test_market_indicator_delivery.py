@@ -230,3 +230,46 @@ def test_live_pages_reject_mismatched_json_and_previous_native_database(tmp_path
     with pytest.raises(FileNotFoundError):
         stage_database(invalid, target, previous.as_uri(), require_current=True)
     assert not target.exists()
+
+
+@pytest.mark.parametrize("recovery", ["coherent", "missing_manifest", "still_mixed"])
+def test_pages_retries_mixed_cdn_pair_and_never_treats_seen_release_as_missing(tmp_path, monkeypatch, recovery):
+    from io import BytesIO
+    from urllib.error import HTTPError
+    from urllib.parse import parse_qs, urlsplit
+
+    from scripts import stage_market_indicator_pages as staging
+
+    live, target = tmp_path / "live", tmp_path / "staged"
+    assert export(live).returncode == 0
+    files = {name: (live / name).read_bytes() for name in (MANIFEST, DB)}
+    requests = []
+
+    def cdn(request, *, timeout):
+        url = urlsplit(request.full_url)
+        name = Path(url.path).name
+        query = parse_qs(url.query)["release_check"][0]
+        assert request.get_header("Cache-control") == "no-cache"
+        requests.append((name, query))
+        if recovery == "missing_manifest" and len(requests) > 2:
+            raise HTTPError(request.full_url, 404, "not propagated", {}, None)
+        if name == DB and (len(requests) == 2 or recovery == "still_mixed"):
+            return BytesIO(b"older release")
+        return BytesIO(files[name])
+
+    monkeypatch.setattr(staging, "urlopen", cdn)
+    monkeypatch.setattr(staging.time, "sleep", lambda seconds: None)
+    if recovery == "coherent":
+        stage_database(DATA, target, "https://pages.example/data", require_current=True)
+        assert [name for name, _ in requests] == [MANIFEST, DB, MANIFEST, DB]
+        assert (target / DB).read_bytes() == files[DB]
+        assert (target / MANIFEST).read_bytes() == files[MANIFEST]
+    else:
+        with pytest.raises((HTTPError, ValueError)):
+            stage_database(DATA, target, "https://pages.example/data", require_current=True)
+        assert not target.exists()
+    ids = [query for name, query in requests if name == MANIFEST]
+    assert len(ids) == len(set(ids)) == (2 if recovery == "coherent" else 3)
+    for idx, (name, query) in enumerate(requests):
+        if name == DB:
+            assert requests[idx - 1] == (MANIFEST, query)
