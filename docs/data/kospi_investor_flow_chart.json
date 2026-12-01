@@ -4,9 +4,9 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-11-30T23:06:12.997573+00:00",
+  "snapshot_received_at": "2026-12-01T22:42:29.015200+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-01",
+  "window_start": "2024-12-02",
   "window_label": "2년",
   "average_sessions": 20,
   "provisional_dates": [],
@@ -2923,6 +2923,12 @@
           "foreign_eok": 29595.7,
           "institution_eok": -10236.8,
           "personal_eok": -27869.8
+        },
+        {
+          "date": "2026-12-01",
+          "foreign_eok": 9570.8,
+          "institution_eok": -4366.1,
+          "personal_eok": -13920.7
         }
       ]
     },
@@ -5837,6 +5843,12 @@
           "foreign_eok": -871.9,
           "institution_eok": 2881.4,
           "personal_eok": -1920.9
+        },
+        {
+          "date": "2026-12-01",
+          "foreign_eok": 1485.4,
+          "institution_eok": -1031.7,
+          "personal_eok": -424.9
         }
       ]
     }
