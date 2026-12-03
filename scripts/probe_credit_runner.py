@@ -37,7 +37,7 @@ def chart_comparison(rows: list[dict], chart: dict) -> dict:
             if key in by_market_day:
                 diff = by_market_day[key] - point["balance_krw"]
                 result[market] = {"date": point["date"], "difference_krw": diff,
-                                  "within_million_krw_rounding": abs(diff) < 1_000_000}
+                                  "within_display_precision": abs(diff) <= credit.MILLION // 2}
                 break
     return result
 
@@ -117,8 +117,15 @@ def main() -> int:
         elif all(market in latest for market in ("KOSPI", "KOSDAQ")):
             status = "older_market_split"
 
+    held = {}
+    for market in ("KOSPI", "KOSDAQ"):
+        prior = max(chart["markets"][market], key=lambda point: point["date"], default=None)
+        observed = latest.get(market)
+        if prior and (not observed or observed["date"] < prior["date"]):
+            held[market] = {"date": prior["date"], "amount_krw": prior["balance_krw"]}
+
     result = {"os": os.getenv("RUNNER_OS", sys.platform), "status": status,
-              "latest_by_market": latest, "routes": reports, "completed_at": datetime.now(UTC).isoformat()}
+              "latest_by_market": latest, "held_published_markets": held, "routes": reports, "completed_at": datetime.now(UTC).isoformat()}
     text = json.dumps(result, ensure_ascii=False, indent=2)
     print(text)
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):
