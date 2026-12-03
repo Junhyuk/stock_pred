@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -44,17 +45,26 @@ def integer(raw) -> int:
     return int(raw)
 
 
+class SourceUnavailable(ValueError):
+    """Safe reason for a failing transport request, with no query string or service key."""
+
+
 def fetch(month: str, key: str) -> list[dict]:
     query = urlencode({"serviceKey": unquote(key), "basYm": month, "title": TITLE,
-                       "resultType": "json", "pageNo": 1, "numOfRows": 10000})
+                       "fncoCd": PUBLISHER_CODE, "resultType": "json", "pageNo": 1, "numOfRows": 10})
     request = Request(ENDPOINT + "?" + query, headers={"Accept": "application/json"})
-    try:
-        with urlopen(request, timeout=15) as response:
-            raw = response.read(6_000_001)
-    except HTTPError as exc:
-        raise ValueError(f"FSC derivatives request returned HTTP {exc.code}") from None
-    except OSError:
-        raise ValueError("FSC derivatives request failed before receipt") from None
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=10) as response:
+                raw = response.read(6_000_001)
+            break
+        except HTTPError as exc:
+            if attempt or exc.code not in (408, 429, 500, 502, 503, 504):
+                raise SourceUnavailable(f"FSC {month} HTTP {exc.code}") from None
+        except OSError:
+            if attempt:
+                raise SourceUnavailable(f"FSC {month} transport timeout or disconnect") from None
+        time.sleep(1)
     if len(raw) > 6_000_000:
         raise ValueError("Oversized FSC derivatives receipt")
     result = json.loads(raw)["response"]
@@ -95,16 +105,18 @@ def observation(month: str, rows: list[dict]) -> dict:
                 or kind not in LABELS or row["drvpTrDcdNm"] != LABELS[kind]):
             raise ValueError("Unexpected FSC sector aggregate identity or definition")
         common[kind] = {k: integer(row[col]) for k, col in FIELDS.items()}
-    if set(common) != set(LABELS) or not firms:
+    if set(common) != set(LABELS):
         raise ValueError("Incomplete FSC sector aggregate")
     for sector, total in common["A"].items():
         # Source figures can round each venue to the nearest million won.
         if abs(total - common["A1"][sector] - common["A2"][sector]) > 1_000_000:
             raise ValueError("FSC aggregate does not reconcile across venues")
     values = common["A"]
-    return {"reference_month": month, "date": quarter_end(month).isoformat(),
-            "amounts_krw": {k: str(v) for k, v in {"total": sum(values.values()), **values}.items()},
-            "reported_institutions": len(firms)}
+    point = {"reference_month": month, "date": quarter_end(month).isoformat(),
+             "amounts_krw": {k: str(v) for k, v in {"total": sum(values.values()), **values}.items()}}
+    if firms:
+        point["reported_institutions"] = len(firms)
+    return point
 
 
 def refresh(output: Path, month: str, quarters: int, key: str, *, find_latest=False) -> dict:
@@ -165,6 +177,9 @@ def main() -> int:
         data = refresh(args.output, args.month or latest, args.quarters, key, find_latest=not args.month)
         print(f"Derivatives: {len(data['observations'])} verified reference months, "
               f"latest {data['observations'][-1]['reference_month']}")
+    except SourceUnavailable as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     except (OSError, ValueError, KeyError, TypeError) as exc:
         # Only locally generated errors are displayed. HTTP errors above are sanitized.
         print(f"Derivatives collection failed ({type(exc).__name__})", file=sys.stderr)

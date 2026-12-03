@@ -77,7 +77,7 @@ jobs:
         run: python -m pip install 'pandas>=2.2' 'exchange-calendars>=4.5' 'scikit-learn==1.9.1' 'cryptography>=42' pyyaml
       - name: Restore authenticated private cache
         if: steps.operation.outputs.collect == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .forecast-cache/state.enc
           key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-market
@@ -171,7 +171,7 @@ jobs:
       - name: Save encrypted market handoff
         id: cache_save
         if: steps.seal.outputs.status == 'sealed'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .forecast-cache/state.enc
           key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-market
@@ -234,7 +234,7 @@ jobs:
         run: python -m pytest -q tests/test_premarket_trading_day_gate.py tests/test_premarket_workflow_smoke.py tests/test_postclose_protocol.py tests/test_index_constituents.py
       - name: Restore authenticated private cache
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .forecast-cache/state.enc
           key: ${{ needs.market_data.outputs.cache_key || format('accuracy-private-v1-{0}-{1}-{2}', steps.operation.outputs.kst_date, github.run_id, github.run_attempt) }}
@@ -332,7 +332,7 @@ jobs:
         run: python scripts/accuracy_operation.py --phase cache-seal --mode "${{ steps.operation.outputs.mode }}"
       - name: Save encrypted preparation checkpoint
         if: steps.checkpoint.outputs.status == 'sealed'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .forecast-cache/state.enc
           key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-prepared
@@ -414,7 +414,7 @@ jobs:
         run: python scripts/accuracy_operation.py --phase cache-seal --mode "${{ steps.operation.outputs.mode }}"
       - name: Save encrypted final state and history
         if: steps.seal.outputs.status == 'sealed'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .forecast-cache/state.enc
           key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-final
@@ -458,7 +458,7 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/chart-issuer" "$sha"
       - name: Restore issuing snapshot for read-only chart replay
         if: steps.chart_issue.outcome == 'success'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: .forecast-cache/state.enc
           key: ${{ steps.chart_issue.outputs.cache_key }}
@@ -490,7 +490,7 @@ jobs:
           jq -e '[.models[] | select(.key == "B" and .issue_stage == "premarket") | [.rows[] | select(.availability == "reconstructed" and .value != null)] | length > 0] | length > 0 and all' "$RUNNER_TEMP/chart-replay/market-chart-model-inputs.json"
       - name: Upload verified public chart inputs
         if: steps.chart_issue.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: issued-market-chart-inputs
           path: ${{ runner.temp }}/chart-replay/market-chart-model-inputs.json
@@ -536,7 +536,7 @@ jobs:
           cp "$RUNNER_TEMP/calendar-validation/economic_collection_status.json" "$RUNNER_TEMP/accuracy-validation.json"
       - name: Upload compact validation status
         if: steps.operation.outputs.mode == 'validate' && !cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: accuracy-validation-status
           path: |
@@ -561,7 +561,7 @@ jobs:
           PY
       - name: Upload derived OOF evidence
         if: (steps.prices.outputs.kr == 'true' || steps.prices.outputs.us == 'true') && !cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: reliable-forecast-archives
           path: reliable-forecast-archives.zip
@@ -682,7 +682,7 @@ jobs:
       - name: Install CPU preview dependencies
         run: python -m pip install -e '.[forecast]' 'scikit-learn==1.9.1'
       - name: Restore encrypted market history
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         timeout-minutes: 2
         with:
           path: .forecast-cache/state.enc

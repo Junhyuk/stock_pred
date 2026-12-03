@@ -80,3 +80,20 @@ def test_table_shape_completeness_and_sanitized_network_error():
         with pytest.raises(ValueError, match="HTTP 401") as caught:
             stats.fetch("202606", "secret-sentinel")
     assert "sentinel" not in str(caught.value)
+
+
+def test_filtered_publisher_query_recovers_from_timeout_without_revising_existing_history(tmp_path):
+    out = tmp_path / "sector.json"
+    with patch.object(stats, "fetch", return_value=rows()):
+        previous = stats.refresh(out, "202606", 1, "unused")
+    base = {"response": {"header": {"resultCode": "00"}, "body": {"tableList": [
+        {"title": stats.TITLE, "totalCount": 3, "items": {"item": rows()[1:]}}
+    ]}}}
+    with patch.object(stats, "urlopen", side_effect=[TimeoutError(), BytesIO(json.dumps(base).encode())]) as opened:
+        assert stats.refresh(out, "202606", 1, "unused") == previous
+        query = parse_qs(urlsplit(opened.call_args.args[0].full_url).query)
+        assert query["fncoCd"] == ["120000S"] and int(query["numOfRows"][0]) < 20
+    with patch.object(stats, "fetch", return_value=rows()[1:]):
+        fresh = stats.refresh(tmp_path / "new.json", "202606", 1, "unused")
+        assert fresh["observations"][0]["amounts_krw"] == previous["observations"][0]["amounts_krw"]
+        assert "reported_institutions" not in fresh["observations"][0]

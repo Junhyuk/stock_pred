@@ -291,7 +291,7 @@ def test_daily_preparation_checkpoint_precedes_wait_with_separate_final_cache_ke
     workflow = yaml.safe_load((root / '.github/workflows/premarket-research-forecast.yml').read_text())
     steps = workflow['jobs']['forecast']['steps']
     saves = [(index, step) for index, step in enumerate(steps)
-             if step.get('uses') == 'actions/cache/save@v4']
+             if step.get('uses') == 'actions/cache/save@v5']
     wait = next(index for index, step in enumerate(steps) if '--phase wait' in step.get('run', ''))
     assert len(saves) == 2
     assert saves[0][0] < wait < saves[1][0]

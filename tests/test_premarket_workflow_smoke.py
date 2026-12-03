@@ -86,7 +86,7 @@ def test_preview_dispatch_runs_in_isolation_and_deploys_only_its_commit():
     assert job["runs-on"] == "ubuntu-latest"
     steps = job["steps"]
     assert [s["uses"] for s in steps if s.get("uses", "").startswith("actions/cache/")] == [
-        "actions/cache/restore@v4"
+        "actions/cache/restore@v5"
     ]
     commands = "\n".join(s.get("run", "") for s in steps)
     for name in ("refresh_premarket_prices.py", "collect_market_closes.py", "run_bc_preview.py"):
