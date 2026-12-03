@@ -1,16 +1,20 @@
-"""Fetch current, dated KOFIA FreeSIS margin lending observations without credentials."""
+"""Collect official margin lending snapshots from the FSC and KOFIA FreeSIS."""
 
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 import re
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
+from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 
 KST = timezone(timedelta(hours=9), "KST")
 SOURCE = "kofia_freesis_margin_credit"
+FSC_SOURCE = "fsc_kofia_margin_credit"
+FSC_INFO_URL = "https://www.data.go.kr/data/15094809/openapi.do"
 MARKETS = ("GLOBAL", "KOSPI", "KOSDAQ")
 MILLION = 1_000_000
 PERIOD_DAYS = 31
@@ -177,40 +181,43 @@ def validate_credit_rows(rows: list[dict], *, as_of: datetime) -> list[dict]:
     if as_of.utcoffset() is None:
         raise ValueError("as_of requires an explicit timezone")
     current = as_of.astimezone(KST).date()
-    if not isinstance(rows, list) or not 1 <= len(rows) <= 3 * PERIOD_DAYS:
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 6 * PERIOD_DAYS:
         raise CreditSourceError("Empty or oversized FreeSIS receipt")
-    days = {}
-    stamps = set()
+    by_source = {}
+    stamps = {}
     try:
         for row in rows:
             day = date.fromisoformat(row["observation_date"])
             received = datetime.fromisoformat(row["received_at"])
-            market, amount = row["market"], row["value"]
+            market, amount, source = row["market"], row["value"], row["source"]
             if (day.isoformat() != row["observation_date"]
                     or not current - timedelta(days=PERIOD_DAYS - 1) <= day <= current
                     or received.utcoffset() is None or received > as_of
                     or received.astimezone(KST).date() != current
-                    or row["source"] != SOURCE or row["unit"] != "KRW"
+                    or source not in (SOURCE, FSC_SOURCE) or row["unit"] != "KRW"
                     or row["series"] != "MARGIN_CREDIT_BALANCE" or row["availability_policy"] != "observed"
                     or row["published_at"] is not None or row["is_final"] is not None
                     or market not in MARKETS or type(amount) is not int
-                    or not 0 < amount <= 2**53 or amount % MILLION):
+                    or not 0 < amount <= 2**53 or (source == SOURCE and amount % MILLION)):
+
                 raise ValueError
-            values = days.setdefault(day, {})
+            values = by_source.setdefault(source, {}).setdefault(day, {})
             if market in values:
                 raise ValueError
             values[market] = amount
-            stamps.add(received)
-        # One snapshot is either the period table or a nationwide summary.
-        scope = set(next(iter(days.values())))
-        if (len(stamps) != 1 or scope not in ({"GLOBAL"}, set(MARKETS))
-                or max(days) < current - timedelta(days=10)):
-            raise ValueError
-        for values in days.values():
-            if set(values) != scope:
+            stamps.setdefault(source, set()).add(received)
+        for source, days in by_source.items():
+            scope = set(next(iter(days.values())))
+            if (len(stamps[source]) != 1 or scope not in ({"GLOBAL"}, set(MARKETS))
+                    or (source == FSC_SOURCE and scope != set(MARKETS))
+                    or max(days) < current - timedelta(days=10)):
                 raise ValueError
-            if len(scope) == 3 and abs(values["GLOBAL"] - values["KOSPI"] - values["KOSDAQ"]) > MILLION:
-                raise ValueError
+            tolerance = MILLION if source == SOURCE else 0
+            for values in days.values():
+                if set(values) != scope:
+                    raise ValueError
+                if len(scope) == 3 and abs(values["GLOBAL"] - values["KOSPI"] - values["KOSDAQ"]) > tolerance:
+                    raise ValueError
     except (AttributeError, KeyError, ValueError, TypeError, OverflowError) as exc:
         raise CreditSourceError("Invalid FreeSIS receipt date, unit, scope or market sum") from exc
     return rows
@@ -262,11 +269,8 @@ def _stock_summary(as_of: datetime) -> list[dict]:
     return validate_credit_rows(rows, as_of=received)
 
 
-def collect_credit_balances(*, as_of: datetime, api_key: str | None = None) -> list[dict]:
-    """Try the period table, the dated market summary, then the labeled homepage card.
-
-    The optional api_key keyword is retained for compatibility. All three routes are public.
-    """
+def collect_freesis_credit(*, as_of: datetime) -> list[dict]:
+    """Try the period table, the dated market summary, then the labeled homepage card."""
     if as_of.utcoffset() is None:
         raise ValueError("as_of requires an explicit timezone")
     try:
@@ -282,3 +286,82 @@ def collect_credit_balances(*, as_of: datetime, api_key: str | None = None) -> l
         return validate_credit_rows([_summary(raw, as_of=as_of, received=received)], as_of=received)
     except (OSError, ValueError, TypeError, LookupError) as exc:
         raise CreditSourceError("FreeSIS margin lending summary unavailable or invalid") from exc
+
+def collect_fsc_credit(*, as_of: datetime, api_key: str) -> list[dict]:
+    """Fetch one complete recent FSC result page in the documented source's exact won."""
+    if as_of.utcoffset() is None:
+        raise ValueError("as_of requires an explicit timezone")
+    if not api_key or not api_key.strip():
+        raise CreditSourceError("FSC credentials unavailable")
+    end = as_of.astimezone(KST).date()
+    first = end - timedelta(days=PERIOD_DAYS - 1)
+    query = urlencode({
+        "serviceKey": unquote(api_key.strip()), "resultType": "json", "pageNo": 1, "numOfRows": 100,
+        "beginBasDt": first.strftime("%Y%m%d"), "endBasDt": (end + timedelta(days=1)).strftime("%Y%m%d"),
+    })
+    try:
+        raw, received = _read(FSC_URL + "?" + query)
+        response = json.loads(raw)["response"]
+        if response["header"]["resultCode"] not in ("00", "0000"):
+            raise ValueError
+        body = response["body"]
+        items = body["items"]["item"]
+        if isinstance(items, dict):
+            items = [items]
+        if (not isinstance(items, list) or not 0 < len(items) <= PERIOD_DAYS
+                or _nonnegative_integer(body["totalCount"]) != len(items)
+                or received.astimezone(KST).date() != end):
+            raise ValueError
+        rows = []
+        for item in items:
+            day = _period_day(item["basDt"])
+            for market, field in zip(MARKETS, ("crdTrFingWhl", "crdTrFingScrs", "crdTrFingKosdaq"), strict=True):
+                rows.append(_row(market, day, _nonnegative_integer(item[field]), FSC_SOURCE, received))
+        return validate_credit_rows(rows, as_of=received)
+    except (CreditSourceError, OSError, KeyError, ValueError, TypeError, OverflowError):
+        # urllib's exception may contain the serviceKey query parameter.
+        raise CreditSourceError("FSC credit response unavailable or invalid") from None
+
+
+def reconcile_credit_sources(fsc_rows: list[dict], freesis_rows: list[dict]) -> list[dict]:
+    """Retain provenance. Exclude an FSC date when either official source disagrees at displayed precision."""
+    freesis = {(r["observation_date"], r["market"]): r["value"] for r in freesis_rows}
+    conflicts = set()
+    for row in fsc_rows:
+        day, key = row["observation_date"], row["market"]
+        displayed = freesis.get((day, key))
+        if displayed is not None and abs(row["value"] - displayed) > MILLION // 2:
+            conflicts.add(day)
+    return [r for r in fsc_rows if r["observation_date"] not in conflicts] + freesis_rows
+
+
+def select_credit_rows(rows: list[dict]) -> list[dict]:
+    """One observation per settlement date and market, using exact won when available."""
+    best = {}
+    for row in rows:
+        key = (row["observation_date"], row["market"])
+        prior = best.get(key)
+        if prior is None or (row["source"] == FSC_SOURCE, row["received_at"]) > (
+            prior["source"] == FSC_SOURCE, prior["received_at"]
+        ):
+            best[key] = row
+    return list(best.values())
+
+
+def collect_credit_balances(*, as_of: datetime, api_key: str | None = None) -> list[dict]:
+    """Collect independently so one provider's outage cannot discard verified rows from the other."""
+    if not api_key:
+        return collect_freesis_credit(as_of=as_of)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fsc = pool.submit(collect_fsc_credit, as_of=as_of, api_key=api_key)
+        freesis = pool.submit(collect_freesis_credit, as_of=as_of)
+        sources = []
+        for result in (fsc, freesis):
+            try:
+                sources.append(result.result())
+            except CreditSourceError:
+                sources.append([])
+    rows = reconcile_credit_sources(*sources)
+    if not rows:
+        raise CreditSourceError("Official margin credit sources unavailable")
+    return rows
