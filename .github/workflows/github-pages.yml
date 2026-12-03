@@ -42,14 +42,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{ inputs.revision || github.sha }}
           fetch-depth: 1
 
       - name: Setup Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Verify deployment follows the published revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,7 +79,7 @@ jobs:
 
       - name: Upload artifact
         id: pages_artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
           name: github-pages-${{ inputs.phase || 'push' }}-${{ github.run_attempt }}
@@ -92,6 +92,10 @@ jobs:
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ inputs.phase || 'push' }}-${{ github.run_attempt }}
+      - name: Record deployment time
+        env:
+          PHASE: ${{ inputs.phase || 'push' }}
+        run: echo "Pages 배포 완료 · $PHASE · $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S KST') · $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"

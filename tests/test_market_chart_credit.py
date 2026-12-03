@@ -36,8 +36,8 @@ def test_workbook_extracts_only_official_total_and_normalizes_units():
 
 def test_api_requires_matching_official_unit_and_includes_last_day():
     day = "2026-11-25"
-    item = {"basDt": "20261125", "crdTrFingWhl": 25_412_277,
-            "crdTrFingScrs": 20_000_000, "crdTrFingKosdaq": 5_412_277}
+    item = {"basDt": "20261125", "crdTrFingWhl": 25_412_277_215_201,
+            "crdTrFingScrs": 20_000_000_100_000, "crdTrFingKosdaq": 5_412_277_115_201}
 
     def fetch(url):
         params = parse_qs(urlsplit(url).query)
@@ -48,7 +48,7 @@ def test_api_requires_matching_official_unit_and_includes_last_day():
                            "body": {"totalCount": 1, "items": {"item": item}}}})
 
     assert credit.fsc_points(FIRST, LAST, fetch, "key%2Fwith%2Bchars", {day: 25_412_277_000_000}) == {
-        day: 25_412_277_000_000,
+        day: 25_412_277_215_201,
     }
     with pytest.raises(ValueError, match="단위"):
         credit.fsc_points(FIRST, LAST, fetch, "key%2Fwith%2Bchars", {day: 50_000})
@@ -81,4 +81,4 @@ def test_missing_or_failed_api_keeps_only_dated_official_total(tmp_path, monkeyp
     assert calls == []
     monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", "configured")
     assert credit.credit_history(FIRST, LAST, {}, offline, public_dir=tmp_path, cutoff=CUTOFF) == expected
-    assert len(calls) == 1
+    assert calls == []

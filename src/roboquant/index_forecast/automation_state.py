@@ -21,7 +21,7 @@ MORNING_OFFSET = timedelta(hours=7, minutes=30)
 FROZEN_FORECAST_MODES = {'postclose', 'morning'}
 ROOT = Path(__file__).resolve().parents[3]
 PUBLIC_NAMES = frozenset({'automation_status.json', 'reliable_index_forecast.json',
-    'market_indicators_status.json', 'margin_credit_chart.json',
+    'market_indicators_status.json', 'margin_credit_chart.json', 'derivative-sector-statistics.json',
     'reliable_validation_report.json', 'reliable_model_card.json', 'reliable_publication.json',
     'economic_calendar.json', 'economic_history.json', 'economic_collection_status.json',
     'forward_history.json', 'forward_validation.json', 'actions_budget.json',

@@ -107,6 +107,7 @@ def main():
     parser.add_argument('--reason', default='completed')
     parser.add_argument('--kr-outcome', default='skipped')
     parser.add_argument('--us-outcome', default='skipped')
+    parser.add_argument('--bc-outcome', default='skipped')
     args = parser.parse_args()
     now = datetime.now(UTC)
     scheduled_mode = 'morning' if args.schedule in state.MORNING_CRONS else 'postclose'
@@ -311,9 +312,16 @@ def main():
                 reason='partial_forecast_failure:' + ','.join(failed) if failed else 'new_research_forecasts_published' if fresh else 'no_new_usable_forecast; current_closes_independent')
             if mode == 'morning':
                 from roboquant.research_publication import morning_model_a_complete
+                from roboquant.index_forecast.bc_publication import morning_cpu_evaluation
                 result['morning_model_a_complete'] = morning_model_a_complete(result.get('inputs') or {}, new, now.isoformat())
+                cpu = morning_cpu_evaluation(ROOT / 'docs/data', result.get('inputs') or {}, now.isoformat(), args.bc_outcome)
+                result['morning_cpu_models'] = cpu
+                result['morning_models_complete'] = (result['morning_model_a_complete'] and cpu['B'] == 'ready'
+                                                     and cpu['C'] in {'ready', 'not_triggered'})
                 if not result['morning_model_a_complete'] and not failed:
                     result['reason'] = 'korean_model_a_incomplete'
+                elif not result['morning_models_complete'] and not failed:
+                    result['reason'] = 'korean_cpu_forecasts_incomplete'
             result.update(next_scheduled_cutoff='07:30 Asia/Seoul; Monday-Saturday',
                           prepared_input_policy='Actual completed collection snapshot cutoff; independent market targets; immutable receipts.')
         result['daily_completed_date'] = (completed_publication_date(result)

@@ -1,8 +1,11 @@
 """Small public CPU B/C forecast pair committed together by the daily job."""
 
 import json
+import hashlib
 import math
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from roboquant.index_forecast.bc_close_distribution import RANGE_LEVEL, THRESHOLD
 
@@ -84,3 +87,47 @@ def valid_pair(b, c):
             for row in c["markets"]
         )
     return not c["markets"] and (c["status"] != "not_triggered" or len(moves) == len(MARKETS) and not triggered)
+
+
+def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
+    """Describe only the validated B/C pair issued for this morning's Korean targets."""
+    result = {"B": "not_ready", "C": "not_ready", "step": outcome, "payload_checksums": {}}
+    if outcome != "success" or inputs.get("status") != "ready":
+        return result
+    paths = [Path(directory) / name for name in (B_FILE, C_FILE)]
+    b, c = map(read_payload, paths)
+    if not valid_pair(b, c):
+        return result
+    targets = {row["index_code"]: row.get("target_date") for row in inputs.get("kr_sessions", [])
+               if row.get("stage") == "morning" and row.get("status") == "ready"}
+    checked = datetime.fromisoformat(checked_at)
+    day = checked.astimezone(ZoneInfo("Asia/Seoul")).date()
+    if set(targets) != set(MARKETS) or set(targets.values()) != {b["target_date"]}:
+        return result
+    for payload in (b, c):
+        if (payload.get("issue_stage") != "premarket" or payload.get("run_date") != day.isoformat()
+                or payload.get("trigger") != "github_actions_cpu" or not payload.get("run_id")):
+            return result
+        try:
+            generated = datetime.fromisoformat(payload["generated_at"])
+            cutoff = datetime.fromisoformat(payload["prediction_cutoff"])
+            if (not cutoff <= generated <= checked or cutoff.astimezone(ZoneInfo("Asia/Seoul")).date() != day
+                    or generated.astimezone(ZoneInfo("Asia/Seoul")).date() != day):
+                return result
+        except (KeyError, TypeError, ValueError):
+            return result
+    if b["run_id"] != c["run_id"] or b["prediction_cutoff"] != c["prediction_cutoff"]:
+        return result
+    for model, payload in (("B", b), ("C", c)):
+        live_markets = {row["market"] for row in payload["markets"]
+                        if not row.get("carried_forward") and row.get("target_date") == b["target_date"]
+                        and row.get("asof_date") == b["asof_date"]}
+        if model == "C" and c["status"] == "not_triggered":
+            result[model] = "not_triggered"
+        elif live_markets == set(MARKETS):
+            result[model] = "ready"
+        elif live_markets:
+            result[model] = "partial"
+    result.update(run_id=b["run_id"], target_date=b["target_date"],
+                  payload_checksums={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths})
+    return result

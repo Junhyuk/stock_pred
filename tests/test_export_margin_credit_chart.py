@@ -45,6 +45,8 @@ def test_public_export_contains_only_recent_official_balances_by_market(tmp_path
         observation("KOSDAQ", "2026-11-18", 900, confirmed=0),
         observation("KOSDAQ", "2026-11-18", 900, series="FOREIGN_NET"),
         observation("GLOBAL", "2026-11-18", 900),
+        # The legacy FreeSIS-branded market array cannot claim an FSC-only row.
+        observation("KOSPI", "2026-11-19", 900, source="fsc_kofia_margin_credit"),
     ]
     populate(db, rows)
     before = db.read_bytes()

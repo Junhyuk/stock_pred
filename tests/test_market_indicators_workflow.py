@@ -38,6 +38,7 @@ def test_indicator_credentials_are_scoped_to_collection_steps():
     job = config["jobs"]["forecast"]
     assert not credentials.intersection(job["env"])
     allowed = {
+        "Verify live official market sources": ("scripts/collect_fsc_market_context.py", {"DATA_GO_KR_SERVICE_KEY"}),
         "Collect bounded market indicators": ("scripts/collect_market_indicators.py", credentials),
         "Validate market indicators without publication": ("scripts/collect_market_indicators.py", credentials),
         "Refresh exact Korean benchmark observations": ("scripts/run_benchmark_forecasts.py collect", {"DATA_GO_KR_SERVICE_KEY"}),

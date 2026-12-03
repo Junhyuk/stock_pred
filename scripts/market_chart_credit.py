@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlencode
 
 from roboquant.index_forecast.automation_state import atomic_json
-from roboquant.index_forecast.official_credit import FSC_URL, _nonnegative_integer
+from roboquant.index_forecast.official_credit import FSC_SOURCE, FSC_URL, _nonnegative_integer
 
 SERIES = "margin_credit_total"
 OFFICIAL_SOURCES = {"kofia_freesis_margin_credit", "fsc_kofia_margin_credit"}
@@ -139,15 +139,10 @@ def fsc_points(first: date, through: date, fetch, api_key: str, known: dict[str,
             break
     else:
         raise ValueError("신용융자 API 응답이 페이지 한도를 초과합니다.")
-    factors = {
-        scale for day in values.keys() & known.keys()
-        for scale in (1, 1_000, 1_000_000, 1_000_000_000)
-        if abs(values[day] * scale - known[day]) < 1_000_000
-    }
-    if len(factors) != 1:
-        raise ValueError("동일 결제일 공식 잔고와 API 단위를 대조하지 못했습니다.")
-    scale = factors.pop()
-    return {day: value * scale for day, value in values.items()}
+    overlapping = values.keys() & known.keys()
+    if not overlapping or not any(abs(values[day] - known[day]) <= 500_000 for day in overlapping):
+        raise ValueError("동일 결제일 공식 잔고와 API의 원 단위를 대조하지 못했습니다.")
+    return values
 
 
 def credit_history(first: date, through: date, cached, fetch, *, public_dir: Path, cutoff: datetime) -> dict:
@@ -156,21 +151,17 @@ def credit_history(first: date, through: date, cached, fetch, *, public_dir: Pat
     if workbook:
         points.update(read_workbook(Path(workbook), first, through))
     points.update(_status_points(public_dir, first, through, cutoff))
-    api_key = os.environ.get("DATA_GO_KR_SERVICE_KEY", "").strip()
-    known = {**cached.get(SERIES, {}), **points}
-    if api_key and known:
-        query_first = first
-        if min(known) <= (first + timedelta(days=14)).isoformat() and len(known) > 650:
-            query_first = max(first, date.fromisoformat(max(known)) - timedelta(days=14))
-        try:
-            points = {**fsc_points(query_first, through, fetch, api_key, known), **points}
-        except (OSError, LookupError, ValueError, TypeError):
-            # Preserve the official workbook/snapshot during API or unit failures.
-            pass
+    # The dedicated receipt workflow already reconciled these dates. A rounded
+    # workbook or an older catalog must not replace the confirmed exact-won value.
+    history = _read(public_dir / "market-chart-history.json").get("series", {}).get(SERIES, {})
+    receipts = history.get("source_receipts", {})
+    points.update({day: amount for day, amount in history.get("points", [])
+                   if day in receipts and first.isoformat() <= day <= through.isoformat()
+                   and _seen_at(receipts[day].get("received_at"), cutoff)})
     return {SERIES: points}
 
 
-def update_credit_history(seed: Path, output: Path, total: dict) -> None:
+def update_credit_history(seed: Path, output: Path, totals: list[dict]) -> None:
     """Advance only the total in a reviewed public history, preserving other series."""
     if not seed.is_file():
         return
@@ -181,11 +172,27 @@ def update_credit_history(seed: Path, output: Path, total: dict) -> None:
     if row["unit"] != "KRW" or row["date_basis"] != "settlement_date":
         raise ValueError("Unrecognized margin credit series")
     values = dict(row["points"])
-    day, amount = total["date"], total["balance_krw"]
-    if values.get(day) == amount and output.is_file():
+    receipts = row.get("source_receipts", {}).copy()
+    changed = False
+    for point in totals:
+        day, amount = point["date"], point["balance_krw"]
+        prior = receipts.get(day)
+        if prior and prior["source"] == FSC_SOURCE and point["source"] != FSC_SOURCE:
+            continue
+        if prior and point["source"] == prior["source"]:
+            if (values.get(day) == amount or
+                    datetime.fromisoformat(point["received_at"]) < datetime.fromisoformat(prior["received_at"])):
+                continue
+        changed = True
+        values[day] = amount
+        receipts[day] = {key: point[key] for key in ("source", "source_url", "received_at")}
+    if not changed and output.resolve() == seed.resolve():
         return
-    values[day] = amount
+    if receipts:
+        row["source_receipts"] = receipts
+    if not values:
+        return
     points = sorted(values.items())
     row.update(points=points, coverage={"first": points[0][0], "last": points[-1][0], "rows": len(points)})
-    history["as_of_date"] = max(history["as_of_date"], day)
+    history["as_of_date"] = max(history["as_of_date"], points[-1][0])
     atomic_json(output, history)

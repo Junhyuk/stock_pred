@@ -37,7 +37,7 @@ setTimeout(() => console.log(JSON.stringify(nodes)), 10);
 def fixture():
     return {'schema_version': 'margin_credit_chart_v1', 'unit': 'KRW',
             'source': '금융투자협회 FreeSIS',
-            'source_url': 'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140',
+            'source_url': 'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10030000000000&serviceId=STATSCU0100000070&divisionId=MSIS10030010000000',
             'snapshot_received_at': '2026-11-19T12:17:37.109257+00:00',
             'markets': {'KOSPI': [{'date': '2026-11-17', 'balance_krw': 20384958000000},
                                   {'date': '2026-11-18', 'balance_krw': 20323672000000}],
@@ -85,3 +85,9 @@ def test_invalid_source_does_not_label_data_as_freesis():
     nodes = render(data)
     assert '불러오지 못' in nodes['margin-credit-status']['textContent']
     assert nodes['margin-credit-content']['innerHTML'] == ''
+
+
+def test_legacy_reviewed_market_source_url_still_renders():
+    data = fixture()
+    data['source_url'] = 'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140'
+    assert '20.324' in render(data)['margin-credit-content']['innerHTML']

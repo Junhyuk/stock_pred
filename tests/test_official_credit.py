@@ -1,8 +1,10 @@
+import json
 from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
 
+from roboquant.index_forecast import official_credit as credit
 from roboquant.index_forecast.official_credit import CreditSourceError, collect_credit_balances
 
 HTML = """<html><body><dl><dt><a onclick="clickJisuMenu('OS0026')">신용융자</a></dt>
@@ -89,99 +91,130 @@ def test_year_rollover_uses_recent_prior_year_without_fabricating_future_date():
     assert rows[0]["observation_date"] == "2026-12-31"
 
 
-def test_matching_official_api_values_are_reconciled_before_market_split():
-    body = '{"response":{"header":{"resultCode":"00"},"body":{"totalCount":1,"items":{"item":[{"basDt":"20261118","crdTrFingWhl":"26266366","crdTrFingScrs":"20323672","crdTrFingKosdaq":"5942694"}]}}}}'
-    with (
-        patch(
-            "roboquant.index_forecast.official_credit.urlopen",
-            side_effect=[Response(), Response(body)],
-        ),
-        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
-    ):
-        rows = collect_credit_balances(as_of=fixed_time(), api_key="test-key")
-    by_market = {row["market"]: row for row in rows}
-    assert set(by_market) == {"GLOBAL", "KOSPI", "KOSDAQ"}
-    assert by_market["KOSPI"]["value"] == 20_323_672_000_000
-    assert by_market["KOSDAQ"]["value"] == 5_942_694_000_000
-    assert by_market["KOSPI"]["source"] == "fsc_kofia_margin_credit"
-    assert all(row["published_at"] is None and row["is_final"] is None for row in rows)
+def period_sample():
+    # The FreeSIS table's tmpV40=1000000 amounts are independently rounded to millions.
+    return {"unit": "", "dsmHeader": "", "ds1": [
+        {"TMPV1": "20261202", "TMPV2": 24510705, "TMPV3": 18783032, "TMPV4": 5727673},
+        {"TMPV1": "20261201", "TMPV2": 24537574, "TMPV3": 18800000, "TMPV4": 5737573},
+    ]}
 
 
-def test_api_failure_or_mismatch_returns_global_with_warning_without_key_leak():
-    body = '{"response":{"header":{"resultCode":"00"},"body":{"totalCount":1,"items":{"item":[{"basDt":"20261118","crdTrFingWhl":"26266365","crdTrFingScrs":"20323672","crdTrFingKosdaq":"5942694"}]}}}}'
-    with (
-        patch(
-            "roboquant.index_forecast.official_credit.urlopen",
-            side_effect=[Response(), Response(body)],
-        ),
-        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
-        pytest.warns(UserWarning) as warnings,
-    ):
-        rows = collect_credit_balances(as_of=fixed_time(), api_key="secret-test-key")
-    assert [row["market"] for row in rows] == ["GLOBAL"]
-    assert "secret-test-key" not in str(warnings[0].message)
-
-
-@pytest.mark.parametrize(
-    "changed",
-    [
-        {"basDt": "20261117"},
-        {"crdTrFingWhl": "26266365"},
-        {"crdTrFingKosdaq": "5942700"},
-        {"crdTrFingScrs": "-1"},
-    ],
-)
-def test_wrong_date_unit_sum_or_negative_balance_never_yields_market_rows(changed):
-    import json
-
-    item = {
-        "basDt": "20261118",
-        "crdTrFingWhl": "26266366",
-        "crdTrFingScrs": "20323672",
-        "crdTrFingKosdaq": "5942694",
-    }
-    item.update(changed)
-    body = json.dumps(
-        {
-            "response": {
-                "header": {"resultCode": "00"},
-                "body": {"totalCount": 1, "items": {"item": [item]}},
-            }
+def test_daily_table_is_first_keyless_and_keeps_all_dates_and_actual_receipt(monkeypatch):
+    as_of = datetime(2026, 12, 3, 10, tzinfo=UTC)
+    def fetch(url, payload):
+        assert url == credit.PERIOD_URL
+        assert payload["dmSearch"] == {
+            "OBJ_NM": "STATSCU0100000070BO", "tmpV1": "D", "tmpV40": "1000000",
+            "tmpV41": "1", "tmpV45": "20261103", "tmpV46": "20261203",
         }
-    )
-    with (
-        patch(
-            "roboquant.index_forecast.official_credit.urlopen",
-            side_effect=[Response(), Response(body)],
-        ),
-        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
-        pytest.warns(UserWarning),
-    ):
-        rows = collect_credit_balances(as_of=fixed_time(), api_key="key")
-    assert [row["market"] for row in rows] == ["GLOBAL"]
+        return json.dumps(period_sample()).encode(), as_of
+    monkeypatch.setattr(credit, "_read", fetch)
+    rows = collect_credit_balances(as_of=as_of, api_key="unused")
+    assert len(rows) == 6 and {r["received_at"] for r in rows} == {as_of.isoformat()}
+    assert {(r["market"], r["value"]) for r in rows if r["observation_date"] == "2026-12-02"} == {
+        ("GLOBAL", 24510705000000), ("KOSPI", 18783032000000), ("KOSDAQ", 5727673000000),
+    }
 
 
-def test_api_network_failure_warning_does_not_expose_secret():
-    secret = "SECRET-example-value"
-    with (
-        patch(
-            "roboquant.index_forecast.official_credit.urlopen",
-            side_effect=[Response(), RuntimeError(secret)],
-        ),
-        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
-        pytest.warns(UserWarning) as seen,
-    ):
-        rows = collect_credit_balances(as_of=fixed_time(), api_key=secret)
-    assert [row["market"] for row in rows] == ["GLOBAL"]
-    assert secret not in str(seen[0].message)
+@pytest.mark.parametrize("bad", ["unit", "bad_sum", "duplicate", "future", "stale", "fraction", "missing"])
+def test_invalid_period_does_not_emit_any_rows(monkeypatch, bad):
+    sample = period_sample()
+    if bad == "unit":
+        sample["unit"] = "억원"
+    elif bad == "duplicate":
+        sample["ds1"].append(sample["ds1"][0])
+    elif bad == "missing":
+        del sample["ds1"][0]["TMPV3"]
+    elif bad == "stale":
+        sample["ds1"] = [{**sample["ds1"][0], "TMPV1": "20261115"}]
+    else:
+        col, value = {"bad_sum": ("TMPV2", 2), "future": ("TMPV1", "20261205"),
+                      "fraction": ("TMPV4", 1.1)}[bad]
+        sample["ds1"][0][col] = value
+    as_of = datetime(2026, 12, 3, tzinfo=UTC)
+    monkeypatch.setattr(credit, "_read", lambda *_: (json.dumps(sample).encode(), as_of))
+    with pytest.raises(CreditSourceError):
+        credit.collect_credit_period(as_of=as_of)
 
 
-def test_freesis_retries_transient_timeout_before_using_retained_balances():
-    with (
-        patch("roboquant.index_forecast.official_credit.urlopen",
-              side_effect=[TimeoutError("timeout"), Response()]) as request,
-        patch("roboquant.index_forecast.official_credit._now_utc", fixed_time),
-    ):
-        rows = collect_credit_balances(as_of=fixed_time())
-    assert request.call_count == 2
-    assert [(row["market"], row["value"]) for row in rows] == [("GLOBAL", 26_266_366_000_000)]
+def test_dated_summary_succeeds_after_period_failure_and_ignores_other_credit_rows(monkeypatch):
+    from datetime import timedelta
+    as_of = datetime(2026, 12, 3, tzinfo=UTC)
+    titles = {f"TMPV{6+i}": (as_of.date() - timedelta(days=i+1)).strftime("%Y%m%d") for i in range(15)}
+    amounts = dict.fromkeys(titles, "24510705")
+    data = {"code": "SUCCESS", "success": True, "dmTitle": titles, "dsResultList": [
+        {"TMPV1": "신용공여", "TMPV2": "합계", **dict.fromkeys(titles, "9000")},
+        {"TMPV1": "신용공여", "TMPV2": "신용거래융자", **amounts},
+    ]}
+    def fetch(url, payload):
+        if url == credit.PERIOD_URL:
+            raise TimeoutError
+        assert url == credit.STOCK_SUMMARY_URL
+        return json.dumps(data).encode(), as_of
+    monkeypatch.setattr(credit, "_read", fetch)
+    rows = collect_credit_balances(as_of=as_of)
+    assert len(rows) == 15
+    assert {(r["market"], r["value"]) for r in rows} == {("GLOBAL", 24510705000000)}
+
+
+def fsc_sample():
+    return {"response": {"header": {"resultCode": "00", "resultMsg": "NORMAL SERVICE."},
+                         "body": {"numOfRows": 100, "pageNo": 1, "totalCount": 1,
+                                  "items": {"item": [{"basDt": "20260828", "crdTrFingWhl": "33337971124201",
+                                                     "crdTrFingScrs": "26386088993063",
+                                                     "crdTrFingKosdaq": "6951882131138"}]}}}}
+
+
+def test_fsc_documented_sample_is_exact_and_source_independent(monkeypatch):
+    from urllib.parse import parse_qs, urlsplit
+    as_of = datetime(2026, 8, 31, tzinfo=UTC)
+    def fetch(url):
+        params = parse_qs(urlsplit(url).query)
+        assert params["serviceKey"] == ["example+key/"]
+        assert params["beginBasDt"] == ["20260801"] and params["endBasDt"] == ["20260901"]
+        return json.dumps(fsc_sample()).encode(), as_of
+    monkeypatch.setattr(credit, "_read", fetch)
+    def unavailable(**_):
+        raise CreditSourceError
+    monkeypatch.setattr(credit, "collect_freesis_credit", unavailable)
+    rows = collect_credit_balances(as_of=as_of, api_key="example%2Bkey%2F")
+    assert [r["value"] for r in rows] == [33337971124201, 26386088993063, 6951882131138]
+    assert all(r["source"] == credit.FSC_SOURCE and r["received_at"] == as_of.isoformat() for r in rows)
+    free = [{**r, "value": ((r["value"] + 500000) // 1000000)*1000000, "source": credit.SOURCE} for r in rows]
+    both = credit.reconcile_credit_sources(rows, free)
+    assert credit.select_credit_rows(both) == rows
+    assert len(credit.validate_credit_rows(both, as_of=as_of)) == 6
+    free[0]["value"] += 1000000
+    assert credit.reconcile_credit_sources(rows, free) == free
+
+
+@pytest.mark.parametrize("fault", ["auth", "partial_page", "future", "fraction", "sum", "duplicates", "network"])
+def test_fsc_errors_are_sanitized_and_freesis_still_works(monkeypatch, fault):
+    as_of = datetime(2026, 8, 31, tzinfo=UTC)
+    sample = fsc_sample()
+    body = sample["response"]["body"]
+    item = body["items"]["item"][0]
+    if fault == "auth":
+        sample["response"]["header"]["resultCode"] = "30"
+    elif fault == "partial_page":
+        body["totalCount"] = 7
+    elif fault == "future":
+        item["basDt"] = "20260901"
+    elif fault == "fraction":
+        item["crdTrFingWhl"] = "1.9"
+    elif fault == "sum":
+        item["crdTrFingKosdaq"] = 1
+    elif fault == "duplicates":
+        body["items"]["item"].append(item)
+        body["totalCount"] = 2
+    def fetch(url):
+        if fault == "network":
+            raise OSError(url)
+        return json.dumps(sample).encode(), as_of
+    monkeypatch.setattr(credit, "_read", fetch)
+    with pytest.raises(CreditSourceError) as failure:
+        credit.collect_fsc_credit(as_of=as_of, api_key="secret-test-value")
+    assert "secret-test-value" not in str(failure.value) and failure.value.__cause__ is None
+    free = [credit._row("GLOBAL", as_of.date(), 1000000, credit.SOURCE, as_of)]
+    monkeypatch.setattr(credit, "collect_freesis_credit", lambda **_: free)
+    assert collect_credit_balances(as_of=as_of, api_key="secret-test-value") == free

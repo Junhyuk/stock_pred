@@ -125,7 +125,12 @@ def rolled_off_observations(current, previous):
     for series in current:
         sid = series["id"]
         old = old_by_id.get(sid)
-        if not old or any(old.get(k) != series.get(k) for k in ("source", "unit", "date_basis")):
+        if not old or any(old.get(k) != series.get(k) for k in ("unit", "date_basis")):
+            continue
+        credit_sources = {"금융투자협회", "금융투자협회 FreeSIS", "kofia_freesis_margin_credit", "fsc_kofia_margin_credit"}
+        same_credit_definition = (sid in {"margin_credit_total", "margin_kospi", "margin_kosdaq"}
+                                  and {old.get("source"), series.get("source")} <= credit_sources)
+        if old.get("source") != series.get("source") and not same_credit_definition:
             continue
         dates = [day for day, _ in series["points"]] + series["missing_dates"]
         boundary = min(dates, default="9999-12-31")
@@ -136,7 +141,7 @@ def rolled_off_observations(current, previous):
         archived = [[d, points[d]] for d in sorted(points) if d < boundary]
         if archived:
             item = {"points": archived}
-            for field in ("release_dates", "release_urls"):
+            for field in ("release_dates", "release_urls", "source_receipts"):
                 refs = {**prior.get(field, {}), **old.get(field, {})}
                 refs = {d: refs[d] for d, value in archived if d in refs}
                 if refs:
@@ -209,13 +214,47 @@ def build_catalog(directory, now=None):
         by_id[id] = s
         result["series"].append(s)
 
+    derivatives = read(directory, "derivative-sector-statistics.json")
+    if derivatives:
+        if (derivatives["schema_version"] != "derivative_sector_statistics_v1"
+                or derivatives["date_basis"] != "reference_month" or derivatives["unit"] != "KRW"
+                or derivatives["aggregate_fnco_cd"] != "120000S"):
+            raise ValueError("Unexpected FSC derivatives definition")
+        periods = derivatives["observations"]
+        sectors = {"total": "전 업권", "bank": "은행", "securities": "증권", "insurance": "보험", "other": "기타 업권"}
+        previous_date = ""
+        for row in periods:
+            day = row["date"]
+            if (not valid_date(day) or day <= previous_date or day[:7].replace("-", "") != row["reference_month"]
+                    or day[5:] not in ("03-31", "06-30", "09-30", "12-31")
+                    or datetime.fromisoformat(row["received_at"]).utcoffset() is None):
+                raise ValueError("Invalid FSC derivatives reference month or receipt")
+            amounts = row["amounts_krw"]
+            if (set(amounts) != set(sectors) or any(not isinstance(v, str) or not v.isascii() or not v.isdigit()
+                                                     for v in amounts.values())
+                    or int(amounts["total"]) != sum(int(amounts[k]) for k in sectors if k != "total")):
+                raise ValueError("Invalid FSC derivatives sector amounts")
+            previous_date = day
+        if not periods:
+            raise ValueError("Empty FSC derivatives observations")
+        for key, label in sectors.items():
+            add(
+                "kr_derivatives_ex_trust_" + key, label + " 파생상품 거래규모", "파생상품 통계", "조원",
+                derivatives["source"], derivatives["source_url"], "reference_month",
+                [[row["date"], int(row["amounts_krw"][key]) / 10**12] for row in periods],
+                updated_at=max(row["received_at"] for row in periods), verified_through=periods[-1]["date"],
+                country="KR", chart_kind="points", status="ready",
+                note="분기말 기준월에 보고된 신탁 제외 거래규모. 장내와 장외(신용 제외)를 합산한 공식 업권 집계.",
+            )
+
     margin = read(directory, "margin_credit_chart.json")
     history = read(directory, "market-chart-history.json")
     result["as_of_date"] = history.get("as_of_date")
     for key, s in history.get("series", {}).items():
         if not approved_market(key, s):
             continue
-        credit_check = margin.get("last_check") if key == "margin_credit_total" else None
+        credit_check = (margin.get("official_last_check") or margin.get("last_check")) if key == "margin_credit_total" else None
+        total = (margin.get("official_latest_total") or margin.get("latest_total") or {}) if credit_check else {}
         state = s.get("status", "unknown")
         if credit_check:
             state = "ready" if credit_check["status"] == "success" else "stale"
@@ -224,13 +263,14 @@ def build_catalog(directory, now=None):
             s.get("label", key),
             category(key, s),
             s.get("unit"),
-            s.get("source"),
-            s.get("source_url"),
+            total.get("source", s.get("source")),
+            total.get("source_url", s.get("source_url")),
             s.get("date_basis"),
             s.get("points", []),
             note=s.get("note"),
             status=state,
-            updated_at=margin.get("latest_total", {}).get("received_at") if credit_check else None,
+            updated_at=total.get("received_at"),
+            **({"source_receipts": s["source_receipts"]} if s.get("source_receipts") else {}),
             **{field: s[field] for field in ("status_label", "expected_date") if field in s},
             chart_kind="points" if key == "margin_credit_total" else "line",
             country=s.get("country") or series_country(key),
@@ -294,17 +334,25 @@ def build_catalog(directory, now=None):
                 chart_kind="bar",
             )
 
-    for market, rows in margin.get("markets", {}).items():
+    split_check = margin.get("official_last_check") or margin.get("last_check") or {}
+    split_date = (margin.get("official_latest_total") or margin.get("latest_total") or {}).get("date")
+    for market, rows in margin.get("official_markets", margin.get("markets", {})).items():
+        last = rows[-1] if rows else {}
+        receipts = {p["date"]: {k: p[k] for k in ("source", "source_url", "received_at")}
+                    for p in rows if p.get("source") and p.get("received_at")}
         add(
             f"margin_{market.lower()}",
             f"{market} 신용융자 잔고",
             "신용·CFD",
             margin.get("unit"),
-            margin.get("source"),
-            margin.get("source_url"),
+            last.get("source", margin.get("source")),
+            last.get("source_url", margin.get("source_url")),
             "observation_date",
             [(p.get("date"), p.get("balance_krw")) for p in rows],
-            updated_at=margin.get("snapshot_received_at"),
+            updated_at=last.get("received_at") or margin.get("snapshot_received_at"),
+            status=("ready" if split_check.get("status") == "success" and split_check.get("coverage") == "full"
+                    and last.get("date") == split_date else "stale") if split_check else "unknown",
+            **({"source_receipts": receipts} if receipts else {}),
         )
 
     cfd_status = read(directory, "cfd_status.json")
@@ -735,18 +783,23 @@ def validate_inputs(directory):
             raise ValueError(f"missing markets: {name}")
     # The public card and the native history must agree before either can deploy.
     credit = inputs["margin_credit_chart.json"]
-    if total := credit.get("latest_total"):
-        check = credit["last_check"]
+    source_urls = {"kofia_freesis_margin_credit": "https://freesis.kofia.or.kr/stat/main.do",
+                   "fsc_kofia_margin_credit": "https://www.data.go.kr/data/15094809/openapi.do"}
+    for prefix in ("", "official_"):
+        total = credit.get(prefix + "latest_total")
+        if not total:
+            continue
+        check = credit[prefix + "last_check"]
         received, checked = (datetime.fromisoformat(v) for v in (total["received_at"], check["checked_at"]))
         if (not valid_date(total["date"]) or type(total["balance_krw"]) is not int or total["balance_krw"] <= 0
-                or total["source"] != "kofia_freesis_margin_credit"
-                or total["source_url"] != "https://freesis.kofia.or.kr/stat/main.do"
+                or (not prefix and total["source"] != "kofia_freesis_margin_credit")
+                or total["source_url"] != source_urls.get(total["source"])
                 or received.utcoffset() is None or checked.utcoffset() is None or received > checked
                 or check["status"] not in ("success", "failed")
                 or check["slot"] not in ("07:30", "07:45", "18:30", "manual")):
             raise ValueError("invalid official margin credit receipt")
         series = inputs["market-chart-history.json"]["series"]["margin_credit_total"]
-        if dict(series["points"]).get(total["date"]) != total["balance_krw"]:
+        if (prefix or not credit.get("official_latest_total")) and dict(series["points"]).get(total["date"]) != total["balance_krw"]:
             raise ValueError("public and native margin credit values differ")
     if (
         not {"with_margin", "without_margin"}

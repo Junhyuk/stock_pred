@@ -58,7 +58,7 @@ def test_real_public_sqlite_is_reproducible_with_complete_catalog_and_treasury(t
             ).fetchone()
             expected_meta = {k: v for k, v in item.items() if k not in ("points", "missing_dates")}
             archive = catalog.get("observation_archive", {}).get(item["id"], {})
-            for field in ("release_dates", "release_urls"):
+            for field in ("release_dates", "release_urls", "source_receipts"):
                 if field in archive:
                     expected_meta[field] = {**archive[field], **expected_meta.get(field, {})}
             assert json.loads(meta) == expected_meta
@@ -176,7 +176,9 @@ def test_pages_rebuild_advances_conflicting_timestamp_and_reuses_identical_relea
     data = tmp_path / "data"
     data.mkdir()
     catalog = json.loads((DATA / "market-indicator-catalog.json").read_text())
-    catalog["series"][0]["note"] = "A verified source correction"
+    split = next(entry for entry in catalog["series"] if entry["id"] == "margin_kospi")
+    # A corrected market balance can arrive on the same settlement date.
+    split["points"][-1][1] += 1_000_000
     (data / "market-indicator-catalog.json").write_text(json.dumps(catalog))
     stage_database(data, first, old.as_uri())
     manifest = json.loads((first / MANIFEST).read_text())

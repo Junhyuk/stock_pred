@@ -68,7 +68,7 @@ def test_morning_duplicate_stops_before_setup_and_committed_forecasts_can_redepl
     final = next(step for step in forecast["steps"] if step.get("id") == "publish")
     assert "Morning-Forecast-Date:" in final["run"]
     assert final["env"]["MARK_MORNING_COMPLETE"] == (
-        "${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_model_a_complete == 'true' && "
+        "${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_models_complete == 'true' && "
         "steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}"
     )
 
@@ -131,7 +131,7 @@ def test_pages_deploy_follows_successful_default_branch_push():
     assert "steps.bc_cpu.outputs.redeploy" in text
     assert "needs.forecast.outputs.published == 'true'" in text
     deployment = (ROOT / ".github/workflows/github-pages.yml").read_text()
-    assert "actions/deploy-pages@v4" in deployment
+    assert "actions/deploy-pages@v5" in deployment
     assert "--phase status" in text
     assert "Stage only tracked reviewed Pages files" in deployment
     assert "--news-context" not in text

@@ -46,7 +46,7 @@ jobs:
       PYTHONPATH: src
     steps:
       - name: Checkout current market data
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: master
           # Read commit ancestry while fetching historical blobs only when needed.
@@ -57,10 +57,13 @@ jobs:
         env:
           MORNING_TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/morning_recovery.py
+        run: |
+          JOB_STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "market_data") | .started_at') || JOB_STARTED_AT=''
+          JOB_STARTED_AT="$JOB_STARTED_AT" python3 scripts/morning_recovery.py
       - name: Setup Python
         if: steps.recovery.outputs.action == 'run'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -98,6 +101,21 @@ jobs:
           BOK_ECOS_API_KEY: ${{ secrets.BOK_ECOS_API_KEY }}
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
         run: python scripts/collect_market_indicators.py --output-dir docs/data --sqlite data/processed/robo_session_inputs.sqlite --credit-slot 07:30
+      - name: Collect official Korean index and derivative observations
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: python scripts/collect_fsc_market_context.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Refresh financial sector derivative statistics
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: python scripts/collect_derivative_sector_statistics.py
       - name: Collect unofficial market numerics
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
@@ -117,6 +135,18 @@ jobs:
         run: |
           python scripts/export_market_indicator_catalog.py --data-dir docs/data
           python scripts/export_market_indicator_sqlite.py --data-dir docs/data --output-dir "$RUNNER_TEMP/verified-market"
+      - name: Record indicator observation dates
+        if: steps.operation.outputs.collect == 'true'
+        run: |
+          {
+            echo '### 시장 지표 수집'
+            echo
+            jq -r '"신용잔고 확인 \(.official_last_check.status) · 범위 \(.official_last_check.coverage // "미확인") · 이번 수신일자 \(.official_last_check.source_date // "없음") · 표시 결제일 \(.official_latest_total.date // "없음")"' docs/data/margin_credit_chart.json
+            echo
+            echo '| 지표 | 마지막 관측일 | 상태 |'
+            echo '|---|---|---|'
+            jq -r '.series[] | "| \(.label | gsub("[|\\r\\n]"; " ")) | \(.points[-1][0] // "없음") | \(.status) |"' docs/data/market-indicator-catalog.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish reviewed morning market files
         id: publish
         if: steps.operation.outputs.collect == 'true'
@@ -181,12 +211,12 @@ jobs:
       PYTHONPATH: src
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 1
           ref: ${{ needs.market_data.outputs.revision || (github.ref_name == 'master' && 'master') || github.sha }}
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -386,9 +416,17 @@ jobs:
         with:
           path: .forecast-cache/state.enc
           key: accuracy-private-v1-${{ steps.operation.outputs.kst_date }}-${{ github.run_id }}-${{ github.run_attempt }}-final
+      - name: Verify live official market sources
+        if: steps.operation.outputs.mode == 'validate' && inputs.indicators_only && github.ref == 'refs/heads/master'
+        timeout-minutes: 2
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: |
+          python scripts/collect_fsc_market_context.py --sqlite "$RUNNER_TEMP/verified-index-derivatives.sqlite"
+          python scripts/collect_derivative_sector_statistics.py --output "$RUNNER_TEMP/derivative-sector-statistics.json"
       - name: Validate market indicator contracts
         if: steps.operation.outputs.mode == 'validate'
-        run: python -m pytest -q tests/test_market_indicators.py tests/test_official_yields.py tests/test_official_credit.py tests/test_market_indicators_workflow.py
+        run: python -m pytest -q tests/test_market_indicators.py tests/test_official_yields.py tests/test_official_credit.py tests/test_market_indicators_workflow.py tests/test_fsc_market_context.py
       - name: Smoke test market charts and model input export
         if: steps.operation.outputs.mode == 'validate' && !cancelled()
         timeout-minutes: 2
@@ -530,7 +568,7 @@ jobs:
       - name: Record operational state
         id: operational_status
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
-        run: python scripts/accuracy_operation.py --phase status --mode "${{ steps.operation.outputs.mode }}" --kr-outcome "${{ steps.kr_forecast.outcome }}" --us-outcome "${{ steps.us_forecast.outcome }}" --reason "${{ steps.prices.outputs.reason || 'completed' }}"
+        run: python scripts/accuracy_operation.py --phase status --mode "${{ steps.operation.outputs.mode }}" --kr-outcome "${{ steps.kr_forecast.outcome }}" --us-outcome "${{ steps.us_forecast.outcome }}" --bc-outcome "${{ steps.bc_cpu.outcome }}" --reason "${{ steps.prices.outputs.reason || 'completed' }}"
       - name: Export market chart model inputs from the issued run
         if: steps.prices.outputs.status == 'ready'
         timeout-minutes: 1
@@ -553,7 +591,7 @@ jobs:
       - name: Commit reviewed public payloads
         id: publish
         env:
-          MARK_MORNING_COMPLETE: ${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_model_a_complete == 'true' && steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}
+          MARK_MORNING_COMPLETE: ${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_models_complete == 'true' && steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}
           MORNING_DATE: ${{ steps.operation.outputs.kst_date }}
           REVIEWED_MARKET_BASE: "true"
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
@@ -594,7 +632,14 @@ jobs:
         env:
           MORNING_DATE: ${{ steps.operation.outputs.kst_date }}
           REVISION: ${{ steps.publish.outputs.revision }}
-        run: echo "Morning forecast publication for $MORNING_DATE KST at commit \`$REVISION\`." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          {
+            echo "### $MORNING_DATE 오전 모델 평가"
+            echo
+            jq -r '"입력 확정 \(.inputs.prepared_at // "없음") · A \(if .morning_model_a_complete then "ready" else "incomplete" end) · B \(.morning_cpu_models.B) · C \(.morning_cpu_models.C)"' docs/data/automation_status.json
+            echo
+            echo "예측 커밋 \`$REVISION\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: [market_data, forecast, deploy_market]
@@ -622,10 +667,10 @@ jobs:
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: master
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip

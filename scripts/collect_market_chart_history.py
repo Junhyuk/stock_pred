@@ -937,6 +937,12 @@ def export_history(
             "coverage": {"rows": len(points), "first": points[0][0] if points else None,
                          "last": points[-1][0] if points else None},
         }
+        if key in CREDIT_SPECS:
+            receipts = seed_series.get(key, {}).get("source_receipts", {})
+            retained_receipts = {d: receipts[d] for d, value in points
+                                 if d in receipts and saved.get(key, {}).get(d) == value}
+            if retained_receipts:
+                row["source_receipts"] = retained_receipts
         if key == "wti" and wti_migrated:
             row["price_basis"] = "completed_daily_close"
         if key in FUTURES | {"vix", "btc", "eth"}:

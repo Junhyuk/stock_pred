@@ -150,10 +150,11 @@ def test_validated_market_split_extends_graph_and_source_failure_is_redacted(
     assert report["sources"]["us_yields"]["status"] == "unavailable"
     assert "credential-in-url" not in (output / "market_indicators_status.json").read_text()
     chart = json.loads((output / "margin_credit_chart.json").read_bytes())
-    assert chart["markets"]["KOSPI"][-1] == {
-        "date": "2026-11-19",
-        "balance_krw": 20_000_000_000_000,
-    }
+    newest = chart["official_markets"]["KOSPI"][-1]
+    assert (newest["date"], newest["balance_krw"], newest["source"]) == (
+        "2026-11-19", 20_000_000_000_000, "fsc_kofia_margin_credit",
+    )
+    assert chart["markets"] == json.loads((seed / tracker.CHART_FILE).read_bytes())["markets"]
     assert all(len(rows) == 90 for rows in chart["markets"].values())
     with sqlite3.connect(db) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone() == ("ok",)
@@ -238,3 +239,70 @@ def test_credit_only_rechecks_same_value_and_preserves_original_observations(mon
     assert evening["latest_total"] == primary["latest_total"]
     assert evening["markets"] == primary["markets"]
     assert history_path.read_bytes() == previous_history
+
+
+def test_external_fsc_receipt_keeps_precise_history_legacy_attribution_corrections_and_outages(tmp_path, monkeypatch, seed):
+    from datetime import UTC, datetime, timedelta
+    from roboquant.index_forecast import official_credit as sources
+    output = tmp_path / "public"
+    shutil.copytree(seed, output)
+    history = output / "market-chart-history.json"
+    history.write_text(json.dumps({"schema_version": "market_chart_history_v1", "as_of_date": "2026-11-24",
+                                  "series": {"margin_credit_total": {"unit": "KRW", "date_basis": "settlement_date",
+                                                                    "points": [["2026-11-18", 26000000000000]]}}}))
+    receipt = tmp_path / "credit.json"
+    now = datetime(2026, 11, 26, 9, tzinfo=UTC)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(tracker, "datetime", Clock)
+    monkeypatch.setattr(tracker, "collect_credit_balances", lambda **_: pytest.fail("receipt was refetched"))
+    def run(records):
+        nonlocal now
+        received = now.isoformat()
+        rows = [observation(tracker.MARGIN, amount, source, unit="KRW", market=market, day=day, received=received)
+                for day, source, values in records for market, amount in zip(sources.MARKETS, values)]
+        receipt.write_text(json.dumps({"schema_version": "official_credit_receipt_v1", "observations": rows}))
+        now += timedelta(seconds=1)
+        tracker.collect_indicators(sqlite=tmp_path / "cache.sqlite", output=output, seed=output,
+                                   ecos_key="", fsc_key="", credit_only=True, credit_receipt=receipt)
+        now += timedelta(seconds=1)
+        return json.loads((output / tracker.CHART_FILE).read_bytes())
+
+    free, fsc = sources.SOURCE, sources.FSC_SOURCE
+    day = "2026-11-25"
+    base = (25000123456789, 19000123456789, 6000000000000)
+    rounded = (25000123000000, 19000123000000, 6000000000000)
+    first = run([("2026-11-23", fsc, base), (day, fsc, base), (day, free, rounded)])
+    assert first["official_latest_total"]["balance_krw"] == base[0]
+    assert first["official_latest_total"]["source"] == fsc
+    assert first["latest_total"]["balance_krw"] == rounded[0] and first["latest_total"]["source"] == free
+    assert first["official_last_check"]["coverage"] == "full"
+    assert dict(json.loads(history.read_bytes())["series"]["margin_credit_total"]["points"])["2026-11-23"] == base[0]
+
+    again = run([(day, free, rounded[:1])])
+    assert again["official_latest_total"] == first["official_latest_total"]
+    assert again["official_last_check"]["coverage"] == "total_only"
+    assert dict(json.loads(history.read_bytes())["series"]["margin_credit_total"]["points"])[day] == base[0]
+
+    revised = (base[0]+1, base[1]+1, base[2])
+    correction = run([(day, fsc, revised)])
+    assert correction["official_latest_total"]["balance_krw"] == revised[0]
+    assert correction["last_check"]["status"] == "failed" and correction["latest_total"] == first["latest_total"]
+    reversion = run([(day, fsc, base)])
+    assert reversion["official_latest_total"]["balance_krw"] == base[0]
+    assert reversion["official_latest_total"]["received_at"] > correction["official_latest_total"]["received_at"]
+    assert reversion["official_markets"]["KOSPI"][-1]["balance_krw"] == base[1]
+    for records in ([("2026-11-24", fsc, base)], []):
+        failed = run(records)
+        check = failed["official_last_check"]
+        assert check["status"] == "failed" and check["source_available"] == bool(records)
+        assert check["source_date"] == (records[0][0] if records else None) and check["retained_date"] == day
+        assert failed["official_latest_total"] == reversion["official_latest_total"]
+    newer = run([("2026-11-26", free, rounded[:1]), (day, fsc, base)])
+    assert newer["official_latest_total"]["date"] == "2026-11-26"
+    assert newer["official_latest_total"]["source"] == free
+    assert newer["official_last_check"]["coverage"] == "total_only"

@@ -66,7 +66,8 @@
       const receipt = receivedAt(data?.snapshot_received_at);
       if (data?.schema_version !== 'margin_credit_chart_v1' || data.unit !== 'KRW' ||
           data.source !== '금융투자협회 FreeSIS' ||
-          data.source_url !== 'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140' ||
+          !['https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10030000000000&serviceId=STATSCU0100000070&divisionId=MSIS10030010000000',
+            'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140'].includes(data.source_url) ||
           !data.markets || !receipt) throw new Error('invalid');
       content.innerHTML = `<div class="credit-grid">${Object.keys(labels).map(market => card(market, data.markets[market])).join('')}</div>`;
       status.textContent = `자료 수신 ${receipt} KST`;

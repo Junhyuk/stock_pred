@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -75,7 +76,12 @@ def completed_revision(day, repository):
                     return subprocess.check_output(['git', 'show', f'{revision}:docs/data/{name}'], stderr=subprocess.DEVNULL)
                 payload, receipt = verified_documents(read)
                 records = korean_model_a_records(payload, receipt['publication_checked_at'])
-                if morning_model_a_complete(status['inputs'], records, status['checked_at']):
+                cpu = status.get('morning_cpu_models') or {}
+                if (morning_model_a_complete(status['inputs'], records, status['checked_at'])
+                        and cpu.get('B') == 'ready' and cpu.get('C') in ('ready', 'not_triggered')
+                        and cpu.get('step') == 'success'
+                        and all(cpu['payload_checksums'][name] == hashlib.sha256(read(name)).hexdigest()
+                                for name in ('model_b_forecast.json', 'model_c_forecast.json'))):
                     return revision
             except (subprocess.CalledProcessError, KeyError, TypeError, ValueError, AttributeError):
                 continue
@@ -162,7 +168,12 @@ def main():
         }
         with Path(summary).open('a') as stream:
             stream.write(f"Morning recovery · {result['kst_date']} KST · {trigger} · **{result['action']}**\n\n")
-            stream.write(reasons[result['action']] + '\n')
+            stream.write(reasons[result['action']] + '\n\n')
+            stream.write(f"예약 시각 {result['kst_date']} 07:30 KST · 트리거 {trigger} · "
+                         f"러너 확인 {datetime.now(KST):%Y-%m-%d %H:%M:%S} KST\n")
+            if started := os.environ.get('JOB_STARTED_AT'):
+                stamp = datetime.fromisoformat(started).astimezone(KST)
+                stream.write(f"시장 지표 작업 시작 {stamp:%Y-%m-%d %H:%M:%S} KST\n")
     if output := os.environ.get('GITHUB_OUTPUT'):
         with Path(output).open('a') as stream:
             for key, value in result.items():

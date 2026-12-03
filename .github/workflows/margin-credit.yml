@@ -27,9 +27,9 @@ jobs:
       contents: write
     outputs:
       revision: ${{ steps.publish.outputs.revision }}
-      status: ${{ steps.publish.outputs.status }}
+      source_available: ${{ steps.publish.outputs.source_available }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: master
       - name: Check the current morning receipt
@@ -37,7 +37,7 @@ jobs:
         env:
           SCHEDULE: ${{ github.event.schedule }}
         run: python3 scripts/credit_refresh_gate.py --schedule "$SCHEDULE"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: steps.gate.outputs.run == 'true'
         with:
           python-version: "3.12"
@@ -78,8 +78,9 @@ jobs:
           git commit -m 'Publish official margin credit check.'
           bash scripts/push_forecast_commit.sh
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "status=$(jq -er '.last_check.status' docs/data/margin_credit_chart.json)" >> "$GITHUB_OUTPUT"
-          jq '{latest_total,last_check,next_evening_session}' docs/data/margin_credit_chart.json >> "$GITHUB_STEP_SUMMARY"
+          source_available=$(jq -r '.official_last_check.source_available | if type == "boolean" then . else error("missing source receipt") end' docs/data/margin_credit_chart.json)
+          echo "source_available=$source_available" >> "$GITHUB_OUTPUT"
+          jq '{official_latest_total,official_last_check,next_evening_session}' docs/data/margin_credit_chart.json >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: credit
@@ -95,9 +96,9 @@ jobs:
 
   source_status:
     needs: [credit, deploy]
-    if: needs.credit.outputs.status == 'failed'
+    if: always() && needs.credit.outputs.source_available == 'false'
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo 'FreeSIS could not confirm the latest nationwide total. Pages retains the previous verified values.' >&2
+          echo 'Neither FSC nor FreeSIS returned a verified observation. Pages retains the previous settlement date.' >&2
           exit 1

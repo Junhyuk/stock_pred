@@ -44,6 +44,19 @@ def publish(markets):
     (root / 'reliable_publication.json').write_text(json.dumps(receipt))
 
 
+def cpu_pair():
+    shared = dict(publication_id='prepared', run_id='123', run_date=DAY, target_date=DAY, asof_date='2026-12-02',
+                  target_close_at=DAY + 'T15:30:00+09:00', trigger='github_actions_cpu', inference_device='cpu',
+                  production_weight=0, issue_stage='premarket', prediction_cutoff=PREPARED, generated_at=CHECKED)
+    b = dict(shared, schema_version='model_b_forecast_v1', markets=[
+        dict(market=market, asof_date=shared['asof_date'], target_date=DAY, close=100, expected_index=101,
+             interval=dict(level=.8, low=95, high=105), p_up=.51, p_down=.49)
+        for market in ('KOSPI', 'KOSDAQ')])
+    c = dict(shared, schema_version='model_c_forecast_v1', markets=[], threshold=.03, probability_mode='three_way',
+             status='not_triggered', trigger_returns={'KOSPI': .01, 'KOSDAQ': -.02})
+    return {'model_b_forecast.json': b, 'model_c_forecast.json': c}
+
+
 @pytest.fixture
 def commit(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -72,6 +85,8 @@ def commit(tmp_path, monkeypatch):
 
     add('early market release')
     publish(rows())
+    for name, document in cpu_pair().items():
+        (STATUS.parent / name).write_text(json.dumps(document))
     return add
 
 
@@ -82,8 +97,46 @@ def status(**changes):
                    'kr_sessions': [{'index_code': market, 'target_date': DAY, 'stage': 'morning', 'status': 'ready'}
                                    for market in ('KOSPI', 'KOSDAQ')]},
         'forecast_step_outcomes': {'kr': 'success', 'us': 'success'},
+        'morning_cpu_models': {'B': 'ready', 'C': 'not_triggered', 'step': 'success',
+                               'payload_checksums': {name: hashlib.sha256(json.dumps(doc).encode()).hexdigest()
+                                                     for name, doc in cpu_pair().items()}},
         'run_url': f'https://github.com/{REPO}/actions/runs/123', **changes,
     }
+
+
+@pytest.mark.parametrize('problem', ['missing_pair', 'failed_cpu_step', 'changed_bytes', 'partial_b', 'c_not_ready'])
+def test_a_success_alone_does_not_complete_morning(commit, problem):
+    report = status()
+    if problem == 'missing_pair':
+        (STATUS.parent / 'model_c_forecast.json').unlink()
+    elif problem == 'changed_bytes':
+        (STATUS.parent / 'model_b_forecast.json').write_text('{}')
+    else:
+        key, value = {'failed_cpu_step': ('step', 'failure'), 'partial_b': ('B', 'partial'),
+                      'c_not_ready': ('C', 'not_ready')}[problem]
+        report['morning_cpu_models'][key] = value
+    commit(SUBJECT, report, marker=DAY)
+    assert recovery.decide(NOW, REPO, undecided)['action'] == 'run'
+
+
+@pytest.mark.parametrize(('scenario', 'expected'), [('complete', ('ready', 'not_triggered')),
+    ('prior_day', ('not_ready', 'not_ready')), ('postclose', ('not_ready', 'not_ready')),
+    ('carried', ('partial', 'not_triggered')), ('other_target', ('not_ready', 'not_ready'))])
+def test_cpu_status_uses_morning_target_and_fresh_rows(tmp_path, scenario, expected):
+    from roboquant.index_forecast.bc_publication import morning_cpu_evaluation
+
+    for name, document in cpu_pair().items():
+        if scenario == 'prior_day':
+            document['run_date'] = '2026-12-02'
+        elif scenario == 'postclose':
+            document['issue_stage'] = 'postclose'
+        elif scenario == 'other_target':
+            document['target_date'] = '2026-12-04'
+        elif scenario == 'carried' and name.startswith('model_b'):
+            document['markets'][0]['carried_forward'] = True
+        (tmp_path / name).write_text(json.dumps(document))
+    result = morning_cpu_evaluation(tmp_path, status()['inputs'], CHECKED, 'success')
+    assert (result['B'], result['C']) == expected
 
 
 def undecided(*args):

@@ -111,7 +111,7 @@ def write_database(path, catalog, local_qa, generated_at):
             rows.update(archive.get("points", []))
             rows.update(series["points"])
             rows.update(dict.fromkeys(series["missing_dates"]))
-            for key in ("release_dates", "release_urls"):
+            for key in ("release_dates", "release_urls", "source_receipts"):
                 if key in archive:
                     metadata[key] = {**archive[key], **metadata.get(key, {})}
             if sid in private and rows:

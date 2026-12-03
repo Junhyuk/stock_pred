@@ -38,7 +38,7 @@ def test_early_and_final_revisions_and_encrypted_state_flow():
     assert "forecast" in steps["Verify forecast uses the early market release"]["run"]
     assert set(review.MARKET_FILES) == {
         "unofficial_numerics.json", "market_indicators_status.json", "margin_credit_chart.json",
-        "overseas-market-prices.json", "market-chart-history.json", "market-indicator-catalog.json",
+        "overseas-market-prices.json", "market-chart-history.json", "market-indicator-catalog.json", "derivative-sector-statistics.json",
     }
 
 

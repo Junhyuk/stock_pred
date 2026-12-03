@@ -113,13 +113,20 @@ def append_inputs(path: Path, observations: pd.DataFrame) -> int:
             raise ValueError("Use a dedicated session inputs SQLite database")
         for statement in SCHEMA:
             conn.execute(statement)
+        # A credit balance can be corrected back to a previously published amount.
+        # Preserve the reversion as a new revision when the prior value differs.
         cursor = conn.executemany(
             """INSERT INTO session_input_observations
                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
                WHERE NOT EXISTS (
                    SELECT 1 FROM session_input_observations WHERE version_id = ? AND received_at <= ?
-               )""",
-            (row + (row[0], row[7]) for row in sorted(validated, key=lambda row: row[7])),
+               ) OR (? = 'MARGIN_CREDIT_BALANCE' AND ? != (
+                   SELECT version_id FROM session_input_observations
+                   WHERE market = ? AND series = ? AND observation_date = ? AND source = ?
+                     AND received_at <= ? ORDER BY received_at DESC LIMIT 1
+               ))""",
+            (row + (row[0], row[7], row[2], row[0], row[1], row[2], row[3], row[6], row[7])
+             for row in sorted(validated, key=lambda row: row[7])),
         )
         return cursor.rowcount
 

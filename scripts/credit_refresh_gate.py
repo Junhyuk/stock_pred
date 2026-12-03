@@ -22,9 +22,13 @@ def decide(slot: str, now: datetime, chart: dict) -> tuple[bool, str]:
     if slot == "07:30" and local.weekday() != 6:
         return False, "weekday_primary_in_morning_workflow"
     if slot == "07:45":
-        for name in ("last_primary_check", "last_check"):
+        names = (("official_last_primary_check", "official_last_check") if "official_last_check" in chart
+                 else ("last_primary_check", "last_check"))
+        for name in names:
             receipt = chart.get(name) or {}
             if receipt.get("slot") not in ("07:30", "07:45") or receipt.get("status") != "success":
+                continue
+            if receipt.get("coverage") != "full":
                 continue
             try:
                 stamp = datetime.fromisoformat(receipt.get("checked_at"))

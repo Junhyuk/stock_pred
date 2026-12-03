@@ -24,8 +24,16 @@ from scripts.credit_refresh_gate import SLOTS, decide
 def test_kst_receipt_after_publication_lock(slot, now, receipt, due):
     chart = {"last_check": {"slot": "manual", "status": "success", "checked_at": now}}
     if receipt:
-        chart["last_primary_check"] = {"slot": "07:30", "checked_at": receipt[0], "status": receipt[1]}
+        chart["last_primary_check"] = {"slot": "07:30", "checked_at": receipt[0],
+                                       "status": receipt[1], "coverage": "full"}
     assert decide(slot, datetime.fromisoformat(now), chart)[0] is due
+
+
+@pytest.mark.parametrize("coverage", [None, "total_only"])
+def test_missing_market_splits_remain_due_at_0745(coverage):
+    chart = {"last_primary_check": {"slot": "07:30", "status": "success", "coverage": coverage,
+                                     "checked_at": "2026-12-04T07:32:00+09:00"}}
+    assert decide("07:45", datetime.fromisoformat("2026-12-04T07:46:00+09:00"), chart)[0]
 
 
 def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
@@ -49,3 +57,12 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
     commands = "\n".join(s.get("run", "") for s in steps)
     assert all(s not in commands for s in ("accuracy_operation.py", "run_bc_", "run_reliable_", "run_us_"))
     assert "export_market_indicator_catalog.py" in commands and "export_market_indicator_sqlite.py" in commands
+
+
+def test_union_receipts_decide_retry_independent_of_legacy_freesis():
+    timestamp = datetime.fromisoformat("2026-12-04T07:46:00+09:00")
+    receipt = {"slot": "07:30", "status": "success", "coverage": "full",
+               "checked_at": "2026-12-04T07:32:00+09:00"}
+    assert not decide("07:45", timestamp, {"official_last_check": receipt})[0]
+    assert decide("07:45", timestamp, {"last_primary_check": receipt,
+                                        "official_last_check": {**receipt, "status": "failed"}})[0]

@@ -15,15 +15,17 @@ from zoneinfo import ZoneInfo
 
 MARKETS = ("KOSPI", "KOSDAQ")
 SOURCE = "금융투자협회 FreeSIS"
-SOURCE_URL = ("https://freesis.kofia.or.kr/stat/FreeSIS.do"
+LEGACY_SOURCE_URL = ("https://freesis.kofia.or.kr/stat/FreeSIS.do"
               "?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140")
+SOURCE_URL = ("https://freesis.kofia.or.kr/stat/FreeSIS.do"
+              "?parentDivId=MSIS10030000000000&serviceId=STATSCU0100000070&divisionId=MSIS10030010000000")
 POINTS_PER_MARKET = 90
 QUERY = """
 WITH observed AS (
     SELECT market, observation_date, value, utc_stamp(received_at) AS received_utc, published_at
     FROM session_input_observations
     WHERE series = 'MARGIN_CREDIT_BALANCE'
-      AND source IN ('kofia_freesis_margin_credit', 'fsc_kofia_margin_credit') AND unit = 'KRW'
+      AND source = 'kofia_freesis_margin_credit' AND unit = 'KRW'
       AND market IN ('KOSPI', 'KOSDAQ')
       AND (is_final IS NULL OR is_final = 1)
       AND observation_date <= ?
@@ -104,6 +106,8 @@ def main() -> None:
             if previous.get("schema_version") == chart["schema_version"] and checked and checked <= utc_stamp(args.as_of.isoformat()):
                 chart.update({key: previous[key] for key in (
                     "latest_total", "last_check", "last_primary_check", "next_evening_session",
+                    "official_latest_total", "official_last_check", "official_last_primary_check",
+                    "official_snapshot_received_at", "official_markets",
                 ) if key in previous})
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.output.parent) as stage:
