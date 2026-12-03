@@ -335,7 +335,7 @@ def test_workflow_and_public_allowlist_publish_only_reviewed_catalog():
     catalog = "python scripts/export_market_indicator_catalog.py"
     assert (morning.index("python scripts/collect_market_chart_history.py") < morning.index(catalog)
             < morning.index("name: Publish reviewed morning market files"))
-    assert (forecast.index("python scripts/refresh_cfd_dashboard.py") < forecast.index(catalog)
+    assert (forecast.index("bash scripts/refresh_hosted_cfd.sh docs/data") < forecast.index(catalog)
             < forecast.index("name: Commit reviewed public payloads"))
     assert "'market-indicator-catalog.json'" in allowlist
     assert "sqlite" not in (root / "docs/data/market-indicator-catalog.json").read_text().lower()

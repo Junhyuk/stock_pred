@@ -432,36 +432,23 @@
     <p class="credit-source">출처 <a href="https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10030000000000&amp;serviceId=STATSCU0100000070&amp;divisionId=MSIS10030010000000">금융투자협회 FreeSIS</a></p>
   </section>
   <section id="benchmark-indices" class="notice" aria-labelledby="benchmark-indices-title">
-    <h2 id="benchmark-indices-title">코스피 200·코스닥 150 · 1년 차트</h2>
+    <h2 id="benchmark-indices-title">코스피 200·코스닥 150 · 지수 차트</h2>
+    <p>각 지수의 최신 차트와 시세는 TradingView에서 확인하세요.</p>
     <div id="benchmark-forecast-cards" class="benchmark-grid">
-      <article class="benchmark-card benchmark-forecast-card" data-benchmark="KOSPI200" aria-labelledby="benchmark-kospi200">
-        <header><h3 id="benchmark-kospi200">코스피 200</h3><p class="benchmark-close">종가 <strong>758.51</strong></p></header>
-        <p class="benchmark-quote-meta">기준일 <time datetime="2026-11-27">2026-11-27</time> · <span class="benchmark-source">TradingView</span></p>
-        <a class="benchmark-image" href="assets/benchmarks/kospi200-1y.png" aria-label="코스피 200 1년 차트 원본 이미지 열기">
-          <img src="assets/benchmarks/kospi200-1y.png" alt="코스피 200의 최근 1년 흐름. 2026년 11월 27일 종가 758.51." width="1570" height="996" loading="lazy" decoding="async" />
-        </a>
-        <div class="benchmark-links">
-          <a href="assets/benchmarks/kospi200-1y.png">크게 보기<span class="visually-hidden"> · 코스피 200</span></a>
-          <a href="https://kr.tradingview.com/symbols/KRX-KOSPI200/">최신 차트 열기<span class="visually-hidden"> · 코스피 200</span></a>
-        </div>
+      <article class="benchmark-card" data-benchmark="KOSPI200" aria-labelledby="benchmark-kospi200">
+        <h3 id="benchmark-kospi200">코스피 200</h3>
+        <div class="benchmark-links"><a href="https://kr.tradingview.com/symbols/KRX-KOSPI200/">최신 차트 열기<span class="visually-hidden"> · 코스피 200</span></a></div>
       </article>
-      <article class="benchmark-card benchmark-forecast-card" data-benchmark="KOSDAQ150" aria-labelledby="benchmark-kosdaq150">
-        <header><h3 id="benchmark-kosdaq150">코스닥 150</h3><p class="benchmark-close">종가 <strong>1,198.25</strong></p></header>
-        <p class="benchmark-quote-meta">기준일 <time datetime="2026-11-27">2026-11-27</time> · <span class="benchmark-source">TradingView</span></p>
-        <a class="benchmark-image" href="assets/benchmarks/kosdaq150-1y.png" aria-label="코스닥 150 1년 차트 원본 이미지 열기">
-          <img src="assets/benchmarks/kosdaq150-1y.png" alt="코스닥 150의 최근 1년 흐름. 2026년 11월 27일 종가 1,198.25." width="1570" height="996" loading="lazy" decoding="async" />
-        </a>
-        <div class="benchmark-links">
-          <a href="assets/benchmarks/kosdaq150-1y.png">크게 보기<span class="visually-hidden"> · 코스닥 150</span></a>
-          <a href="https://kr.tradingview.com/symbols/KRX-KOSDAQ150/">최신 차트 열기<span class="visually-hidden"> · 코스닥 150</span></a>
-        </div>
+      <article class="benchmark-card" data-benchmark="KOSDAQ150" aria-labelledby="benchmark-kosdaq150">
+        <h3 id="benchmark-kosdaq150">코스닥 150</h3>
+        <div class="benchmark-links"><a href="https://kr.tradingview.com/symbols/KRX-KOSDAQ150/">최신 차트 열기<span class="visually-hidden"> · 코스닥 150</span></a></div>
       </article>
     </div>
   </section>
   <!-- model-bc-range:start -->
   <section id="model-bc-range" class="notice" aria-labelledby="model-bc-range-title" data-target-date="2026-11-25">
     <details id="model-compare" class="forecast-support">
-      <summary id="model-bc-range-title">이전 장전 예측과 검증 결과 · 2026-11-25</summary>
+      <summary id="model-bc-range-title">과거 연구 기록 · 장전 예측과 검증 결과 · 2026-11-25</summary>
     <p>대상 거래일 <strong>2026-11-25</strong> · 기준 종가일 2026-11-24 KST · 로컬 GPU · 미국 지수·EWY·KORU를 포함한 장전 예측 · 명목 80% 범위 · 추론 완료 <time datetime="2026-11-25T08:48:20+09:00">11/25 08:48:20 KST</time></p>
     <p>미국 11/24 세션 정규장 종가 · 11/25 06:00 KST · S&amp;P 500 -0.50% · Nasdaq -1.48% · SOX -7.88% · EWY -3.70% · KORU -10.77% · KORU 기준 가격 $5.47</p>
     <div class="forecast-grid bc-range-grid">
@@ -926,6 +913,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 <script src="assets/model-b.js?v=bc-preview-v1"></script>
 <script src="assets/model-c.js?v=bc-preview-v1"></script>
 <script src="assets/bc-forecast-view.js"></script>
-<script src="assets/benchmark-forecasts.js"></script>
+
 </body>
 </html>

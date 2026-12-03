@@ -13,7 +13,9 @@ PRICES = "overseas-market-prices.json"
 HISTORY = "market-chart-history.json"
 CATALOG = "market-indicator-catalog.json"
 MARKET_FILES = (PRICES, HISTORY, "unofficial_numerics.json", "margin_credit_chart.json",
-                "market_indicators_status.json", "derivative-sector-statistics.json", CATALOG)
+                "market_indicators_status.json", "derivative-sector-statistics.json",
+                "cfd_market_history.json", "cfd_frees_is_history.json", "cfd_status.json",
+                "overseas-institutional-holdings.json", CATALOG)
 
 
 def verify(name, old, new):

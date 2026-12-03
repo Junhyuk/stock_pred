@@ -283,11 +283,18 @@
     const info = statusResult.value?.schema_version === 'cfd_status_v1' ? statusResult.value : null;
     if (info) {
       const date = new Date(info.checked_at);
-      const checked = Number.isNaN(date.valueOf()) ? '' : ` · 조회 ${dateTime.format(date)} KST`;
+      const checked = Number.isNaN(date.valueOf()) ? '' : ` · 갱신 점검 ${dateTime.format(date)} KST`;
       const latest = validDate(info.latest?.observation_date) && validDate(info.latest?.posted_date)
-        ? ` · 국내 공시 게시판 기준일 ${info.latest.observation_date} · 게시일 ${info.latest.posted_date}` : '';
+        ? ` · 국내 공시 기준일 ${info.latest.observation_date} · 게시일 ${info.latest.posted_date}` : '';
+      const expected = validDate(info.expected_observation_date) ? ` · 직전 거래일 ${info.expected_observation_date}` : '';
+      const localSources = Object.entries(info.input_sources || {})
+        .filter(([, source]) => source === 'local_receipt')
+        .map(([key]) => ({board: '게시판', domestic: '국내 공시 잔고', ...labels})[key]).filter(Boolean);
+      const localDate = new Date(info.fallback_checked_at || '');
+      const local = localSources.length && Number.isFinite(localDate.valueOf())
+        ? ` · 로컬 공식자료 수집 ${dateTime.format(localDate)} KST (${localSources.join(', ')})` : '';
       const freeStale = info.frees_is_status === 'stale' ? ' · FreeSIS 지난 자료' : '';
-      status.textContent = `${states[info.status] || '공시 상태 확인 중'}${latest}${checked}${freeStale}`;
+      status.textContent = `${states[info.status] || '공시 상태 확인 중'}${latest}${expected}${local}${checked}${freeStale}`;
     } else {
       status.textContent = '공시 조회 상태를 확인하지 못했습니다. 아래 잔고의 기준일을 확인하세요.';
     }

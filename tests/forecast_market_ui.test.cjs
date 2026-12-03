@@ -141,13 +141,13 @@ async function main() {
       assert.doesNotMatch(await page.locator('#model-c-cards').innerText(), /대상 거래일/);
       assert.match(await page.locator('#model-c-cards').innerText(), /예상 종가/);
       assert.match(await page.locator('#model-c-cards').innerText(), /80% 예측 구간/);
-      const images = page.locator('#benchmark-indices img');
-      assert.ok(await images.count() >= 2, 'both benchmark charts present');
-      for (const image of await images.all()) {
-        await image.scrollIntoViewIfNeeded();
-        await image.evaluate(el => el.decode());
-        assert.ok(await image.evaluate(el => el.naturalWidth > 0), 'benchmark image loads');
+      assert.equal(await page.locator('#benchmark-indices img').count(), 0, 'benchmark snapshots are not displayed');
+      for (const code of ['KOSPI200', 'KOSDAQ150']) {
+        const card = page.locator(`[data-benchmark="${code}"]`);
+        assert.equal(await card.locator(`a[href="https://kr.tradingview.com/symbols/KRX-${code}/"]`).count(), 1);
+        assert.equal(await card.locator('.benchmark-close').count(), 0);
       }
+      assert.match(await page.locator('#model-bc-range summary').innerText(), /과거.*2026-11-25/);
       assert.match(await page.locator('main').innerText(), /투자[^\n]*책임/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `page overflow at ${width}`);
       await us.click();

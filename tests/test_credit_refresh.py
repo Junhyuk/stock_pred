@@ -52,6 +52,10 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
     assert "premarket_trading_day_gate.py" in calendar["run"] and "'18:30'" in calendar["if"]
     collect = next(s for s in steps if s.get("id") == "collect")
     assert "--credit-only" in collect["run"] and "steps.calendar.outputs.run" in collect["if"]
+    cfd = next(s for s in steps if s.get("name") == "Refresh CFD charts for Pages")
+    assert "refresh_hosted_cfd.sh" in cfd["run"] and "!= '07:45'" in cfd["if"]
+    sec = next(s for s in steps if s.get("name") == "Check latest SEC institutional filings")
+    assert "'07:30'" in sec["if"] and sec["env"]["SEC_USER_AGENT"] == "${{ secrets.SEC_USER_AGENT }}"
     assert credit["jobs"]["deploy"]["uses"] == "./.github/workflows/github-pages.yml"
     assert credit["jobs"]["deploy"]["with"]["phase"] == "credit"
     commands = "\n".join(s.get("run", "") for s in steps)

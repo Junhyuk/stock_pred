@@ -31,7 +31,7 @@ jobs:
   market_data:
     if: github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || inputs.mode == 'morning')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     permissions:
       contents: write
       actions: read
@@ -130,6 +130,18 @@ jobs:
           BOK_ECOS_API_KEY: ${{ secrets.BOK_ECOS_API_KEY }}
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
         run: python scripts/collect_market_chart_history.py --sqlite "$CHART_SQLITE" --output docs/data/market-chart-history.json
+      - name: Refresh CFD charts for Pages
+        continue-on-error: true
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 3
+        run: bash scripts/refresh_hosted_cfd.sh docs/data
+      - name: Check latest SEC institutional filings
+        continue-on-error: true
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python scripts/export_overseas_institutional_holdings.py
       - name: Export reviewed morning catalog and verify native database
         if: steps.operation.outputs.collect == 'true'
         run: |
@@ -200,7 +212,7 @@ jobs:
       !cancelled() && inputs.mode != 'preview' && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
       && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 4 || inputs.mode == 'validate' && 10 || 25 }}
+    timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 7 || inputs.mode == 'validate' && 10 || 25 }}
     permissions:
       contents: write
       actions: read
@@ -524,6 +536,19 @@ jobs:
       - name: Validate CFD refresh without publication
         if: steps.operation.outputs.mode == 'validate'
         run: python -m pytest -q tests/test_cfd_research.py tests/test_cfd_daily_refresh.py tests/test_frees_is_cfd.py
+      - name: Check live CFD and SEC inputs without publishing
+        if: steps.operation.outputs.mode == 'validate' && inputs.indicators_only && github.ref == 'refs/heads/master'
+        timeout-minutes: 4
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          work="$RUNNER_TEMP/disclosure-check"
+          mkdir -p "$work"
+          cp docs/data/cfd_{status,market_history,frees_is_history}.json docs/data/overseas-institutional-holdings.json "$work/"
+          bash scripts/refresh_hosted_cfd.sh "$work"
+          jq -e '.input_sources | [.board, .domestic, .with_margin, .without_margin] | all(. == "direct" or . == "local_receipt")' "$work/cfd_status.json" > /dev/null
+          python scripts/export_overseas_institutional_holdings.py --output "$work/overseas-institutional-holdings.json"
+          jq '{as_of,status,manager_checks}' "$work/overseas-institutional-holdings.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate scheduled morning clocks and two-stage publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py
@@ -579,10 +604,9 @@ jobs:
           PREPARED_MANIFEST: ${{ steps.prices.outputs.prepared_manifest }}
         run: python scripts/export_market_chart_model_inputs.py --prepared-manifest "$PREPARED_MANIFEST" --output docs/data/market-chart-model-inputs.json
       - name: Refresh CFD charts for Pages
-        if: steps.operation.outputs.collect == 'true'
-        timeout-minutes: 2
-        continue-on-error: true
-        run: python scripts/refresh_cfd_dashboard.py --output-dir docs/data --publish-approved-aggregates
+        if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning'
+        timeout-minutes: 3
+        run: bash scripts/refresh_hosted_cfd.sh docs/data
       - name: Export native market indicator catalog
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
         timeout-minutes: 1

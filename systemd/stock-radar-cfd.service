@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish verified Korean CFD aggregates for the daily market runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=CFD_PYTHON=%h/.local/share/stock-radar-cfd/venv/bin/python
+ExecStart=/bin/bash %h/.local/share/stock-radar-cfd/collector/scripts/publish_cfd_receipt.sh
+TimeoutStartSec=8min

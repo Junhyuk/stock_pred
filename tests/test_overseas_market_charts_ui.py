@@ -220,3 +220,14 @@ def test_holdings_links_to_selected_quarter_end_positions_with_sec_filing_dates(
     for expected in ("SKHY", "Quarter &amp; Company", "2026-09-30", "70,311", "2026-11-16", filing["table_url"]):
         assert expected in holdings
     assert "Untrusted" not in holdings
+
+
+def test_stale_holdings_remain_visible_with_original_filing_and_check_dates():
+    row = {"manager": "Example manager", "shares": 24, "period_end": "2026-09-30",
+           "filed_at": "2026-11-16T18:30:00-05:00", "filing_date": "2026-11-17",
+           "table_url": "https://www.sec.gov/Archives/edgar/data/example.xml"}
+    data = {"schema_version": 1, "status": "stale", "coverage": "selected_filings",
+            "as_of": "2026-11-25", "securities": {"SKHY": {"filings": [row]}}}
+    html = render(None, None, holdings=data)["overseas-holdings-content"]["innerHTML"]
+    for expected in ("Example manager", "지난 자료", "2026-11-17", "2026-11-25"):
+        assert expected in html

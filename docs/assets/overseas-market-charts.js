@@ -230,28 +230,41 @@
 
   function renderHoldings(data) {
     holdingsContent.setAttribute('aria-busy', 'false');
-    if (data?.schema_version !== 1 || data.status !== 'ready' || data.coverage !== 'selected_filings') {
+    if (data?.schema_version !== 1 || !['ready', 'partial', 'stale', 'missing'].includes(data.status) || data.coverage !== 'selected_filings') {
       holdingsContent.innerHTML = emptyMarkup('보유 공시 자료를 불러오지 못했습니다.');
       return;
     }
 
+    const checks = Object.values(data.manager_checks || {}).filter(check => check && typeof check.manager === 'string');
     const rows = Object.keys(priceCards).map(symbol => {
       const filings = data.securities?.[symbol]?.filings;
       if (!Array.isArray(filings)) return '';
       return filings.map(entry => {
         const url = httpsUrl(entry?.table_url);
-        const filedDate = typeof entry?.filed_at === 'string' ? entry.filed_at.slice(0, 10) : '';
+        const filedDate = entry?.filing_date ?? (typeof entry?.filed_at === 'string' ? entry.filed_at.slice(0, 10) : '');
+        const check = checks.find(item => item.manager === entry?.manager);
+        const retained = check?.status === 'stale' ? ' (지난 자료)' : '';
         if (!entry || typeof entry.manager !== 'string' || !sessionDate(entry.period_end) ||
             !sessionDate(filedDate) || !Number.isFinite(Date.parse(entry.filed_at)) ||
             !Number.isSafeInteger(entry.shares) || entry.shares < 0 ||
             url?.hostname !== 'www.sec.gov') return '';
-        return `<tr><th scope="row">${symbol}</th><td>${esc(entry.manager)}</td><td>${entry.period_end}</td>
-          <td>${entry.shares.toLocaleString('ko-KR')}</td><td><a href="${esc(url.href)}" aria-label="${esc(`${symbol} ${entry.manager} SEC 공시 ${filedDate}`)}">${filedDate}</a></td></tr>`;
+        const sources = Array.isArray(entry.source_filings) && entry.source_filings.length ? entry.source_filings :
+          [{filing_date: filedDate, table_url: url.href}];
+        const links = sources.map(source => {
+          const page = httpsUrl(source?.table_url);
+          if (page?.hostname !== 'www.sec.gov' || !sessionDate(source.filing_date)) return '';
+          return `<a href="${esc(page.href)}" aria-label="${esc(`${symbol} ${entry.manager} SEC 공시 ${source.filing_date}`)}">${source.filing_date}</a>`;
+        }).filter(Boolean).join(' · ');
+        return `<tr><th scope="row">${symbol}</th><td>${esc(entry.manager)}${retained}</td><td>${entry.period_end}</td>
+          <td>${entry.shares.toLocaleString('ko-KR')}</td><td>${links}</td></tr>`;
       }).join('');
     }).join('');
-    const asOf = sessionDate(data.as_of) ? `<p class="overseas-market-meta">확인 기준일 ${data.as_of}</p>` : '';
-    holdingsContent.innerHTML = rows ? asOf + tableRegion('SEC 13F 보유 공시',
-      ['종목', '운용사', '분기 말', '보유 (주)', 'SEC 공시일'], rows) : emptyMarkup('확인된 보유 공시 자료가 없습니다.');
+    const messages = {stale: '지난 자료 · 최신 공시 확인 지연', partial: '일부 운용사 확인 지연', missing: '공시 확인 지연'};
+    const coverage = checks.length ? `운용사 ${checks.filter(check => check.status === 'ready').length}/${checks.length}곳 확인` : '';
+    const info = [sessionDate(data.as_of) ? `최근 확인 기준일 ${data.as_of}` : '', coverage, messages[data.status]].filter(Boolean);
+    const meta = info.length ? `<p class="overseas-market-meta">${info.join(' · ')}</p>` : '';
+    holdingsContent.innerHTML = meta + (rows ? tableRegion('SEC 13F 보유 공시',
+      ['종목', '운용사', '분기 말', '보유 (주)', 'SEC 공시일'], rows) : emptyMarkup('확인된 보유 공시 자료가 없습니다.'));
   }
 
   function niceStep(value) {

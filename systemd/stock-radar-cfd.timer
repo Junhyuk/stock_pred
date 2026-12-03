@@ -1,0 +1,11 @@
+[Unit]
+Description=Check official CFD disclosures before the GitHub market update
+
+[Timer]
+OnCalendar=*-*-* 07:20:00 Asia/Seoul
+OnCalendar=Mon..Fri *-*-* 18:20:00 Asia/Seoul
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

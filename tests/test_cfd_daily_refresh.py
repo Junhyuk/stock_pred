@@ -133,7 +133,7 @@ def test_frees_is_not_ready_when_one_definition_is_stale(tmp_path):
 ])
 def test_bad_frees_is_definition_keeps_its_own_last_good_row(tmp_path, bad_rows):
     kwargs = {"as_of": CHECK, "fetch": lambda _: b"bad board", "permit_aggregates": True}
-    daily.refresh(tmp_path, fetch_total=lambda *_: [frees_is_row("2026-11-21")], **kwargs)
+    daily.refresh(tmp_path, fetch_total=lambda *_: [frees_is_row("2026-11-23")], **kwargs)
 
     def totals(definition, first, last):
         if definition == "with_margin":
@@ -147,7 +147,7 @@ def test_bad_frees_is_definition_keeps_its_own_last_good_row(tmp_path, bad_rows)
     target = tmp_path / daily.FREESIS_HISTORY
     assert "PRIVATE" not in target.read_text()
     series = json.loads(target.read_text())["series"]
-    assert series["with_margin"] == [frees_is_row("2026-11-21")]
+    assert series["with_margin"] == [frees_is_row("2026-11-23")]
     assert series["without_margin"][-1] == frees_is_row("2026-11-24")
 
 
@@ -390,3 +390,135 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
 setImmediate(() => assert.equal(charts.children[0]?.textContent, '확인된 잔고 자료가 없습니다.'));
 """
     subprocess.run(["node", "-e", program, str(script)], check=True)
+
+
+def _dated_doc(ref, day):
+    return SimpleNamespace(document_ref=str(ref), observation_date=day, posted_date=day,
+                           source_url=f"https://www.kofia.or.kr/brd/m_198/view.do?seq={ref}",
+                           attachment_url=f"https://www.kofia.or.kr/brd/m_198/down.do?seq={ref}")
+
+
+def test_board_walks_to_older_history_gap_and_prefers_latest_correction(monkeypatch):
+    sessions = sorted(daily._session_dates("2026-11-02", "2026-11-24"))
+    rows = [_dated_doc(100 + i, day) for i, day in enumerate(sessions)]
+    pages = [rows[-10:][::-1], rows[:-10][::-1]]
+    newer = _dated_doc(200, rows[-1].observation_date)
+    pages[0].insert(0, newer)
+    # An exchange session missing in the middle must trigger traversal even when the latest is present.
+    points = dict.fromkeys(sessions)
+    del points[sessions[2]]
+    monkeypatch.setattr(daily, "discover_disclosures", lambda raw, limit: pages[int(raw)])
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        return b"1" if "?page=2" in url else b"0"
+
+    listed, incomplete = daily._board_disclosures(fetch, CHECK.date(), points, sessions[-1], True)
+    assert calls == [daily.KOFIA_INDEX_URL, daily.KOFIA_INDEX_URL + "?page=2"]
+    assert not incomplete and listed[0] == newer
+    assert rows[2] in listed and rows[-1] not in listed
+
+
+@pytest.fixture
+def official_receipt(tmp_path, monkeypatch):
+    days = ["2026-11-20", "2026-11-23", "2026-11-24"]
+    docs = [_dated_doc(790 - i, day) for i, day in enumerate(reversed(days))]
+    monkeypatch.setattr(daily, "discover_disclosures", lambda raw, limit: docs)
+    monkeypatch.setattr(daily, "which", lambda _: "pdftotext")
+    monkeypatch.setattr(daily, "parse_pdf", lambda *_: [
+        SimpleNamespace(market=m, value_krw=10000) for m in daily.MARKETS
+    ])
+    receipt = tmp_path / "receipt.json"
+    daily.refresh(tmp_path / "local", as_of=CHECK, fetch=lambda url: url.encode(), permit_aggregates=True,
+                  fetch_total=lambda *_: [frees_is_row(d) for d in days], export_receipt=receipt)
+    return receipt, docs
+
+
+def test_hosted_checkout_recovers_with_receipt_and_keeps_original_clocks(tmp_path, official_receipt):
+    receipt, _ = official_receipt
+
+    def offline(*_):
+        raise OSError("provider unreachable")
+
+    hosted = tmp_path / "hosted"
+    checked = CHECK.replace(hour=11)
+    result = daily.refresh(hosted, as_of=checked, fetch=offline, fetch_total=offline,
+                           permit_aggregates=True, fallback_receipt=receipt)
+    assert result["data_status"] == result["frees_is_status"] == "ready"
+    assert set(result["input_sources"].values()) == {"local_receipt"}
+    assert set(result["direct_observation_dates"].values()) == {None}
+    assert result["checked_at"] == checked.isoformat() and result["fallback_checked_at"] == CHECK.isoformat()
+    state = json.loads((hosted / daily.FREESIS_HISTORY).read_bytes())
+    assert state["series_received_at"] == dict.fromkeys(daily.FREESIS_DEFINITIONS, CHECK.isoformat())
+    history = json.loads((hosted / daily.HISTORY).read_bytes())
+    assert all(row["received_at"] == CHECK.isoformat() for v in history["markets"].values() for row in v)
+
+    next_day = daily.refresh(hosted, as_of=checked.replace(day=26), fetch=offline, fetch_total=offline,
+                             permit_aggregates=True, fallback_receipt=receipt)
+    assert next_day["status"] == "source_delayed"
+    assert next_day["frees_is_status"] == next_day["data_status"] == "stale"
+
+
+def test_local_receipt_fills_gap_even_when_hosted_has_today_and_direct_correction_wins(tmp_path, official_receipt, monkeypatch):
+    receipt, docs = official_receipt
+    hosted = tmp_path / "hosted"
+    # Direct list and FreeSIS response both omit the middle session.
+    monkeypatch.setattr(daily, "discover_disclosures", lambda raw, limit: [docs[0], docs[2]])
+    day = docs[0].observation_date
+    correction = dict(frees_is_row(day), total_krw=110, buy_krw=101)
+    kwargs = dict(permit_aggregates=True, fallback_receipt=receipt)
+    current = CHECK.replace(hour=12)
+    def free(definition, *_):
+        return [correction] if definition == "with_margin" else []
+    result = daily.refresh(hosted, as_of=current, fetch=lambda _: b"new PDF", fetch_total=free, **kwargs)
+    assert result["input_sources"] == {"board": "direct", "domestic": "direct",
+                                       "with_margin": "direct", "without_margin": "local_receipt"}
+    assert result["data_status"] == result["frees_is_status"] == "ready"
+    state = json.loads((hosted / daily.FREESIS_HISTORY).read_bytes())
+    assert [r["date"] for r in state["series"]["with_margin"]] == sorted(d.observation_date for d in docs)
+    assert state["series"]["with_margin"][-1] == correction
+    assert state["series_received_at"]["with_margin"] == current.isoformat()
+    assert docs[1].observation_date in result["receipt_backfill_dates"]["domestic"]
+    assert docs[1].observation_date in result["receipt_backfill_dates"]["with_margin"]
+    for path in (daily.FREESIS_HISTORY, daily.HISTORY):
+        before = (hosted / path).read_bytes()
+        def offline(*_):
+            raise OSError
+        result = daily.refresh(hosted, as_of=current.replace(hour=13), fetch=offline, fetch_total=offline, **kwargs)
+        assert before == (hosted / path).read_bytes()
+        assert result["input_sources"]["with_margin"] == "retained"
+        assert result["input_sources"]["domestic"] == "retained"
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d.update(unit="million KRW"),
+    lambda d: d["sources"].update(total_with_margin="https://elsewhere.example"),
+    lambda d: d.update(checked_at="2026-11-26T00:00:00+00:00"),
+    lambda d: d["series"]["with_margin"][0].update(received_at="2035-01-01T00:00:00+00:00"),
+    lambda d: d["series"]["with_margin"][0].update(total_krw=5),
+    lambda d: d["series"]["with_margin"][0].update(date="2026-11-21"),
+    lambda d: d["markets"]["KOSPI"][0].update(source_url="https://other.example/view"),
+    lambda d: d["markets"]["KOSPI"][0].update(document_sha256="a" * 64),
+    lambda d: d["markets"]["KOSPI"][0].update(value_krw=10001),
+    lambda d: d["markets"]["KOSPI"][0].update(ticker="PRIVATE"),
+])
+def test_tampered_local_receipt_is_rejected_without_blocking_direct(tmp_path, official_receipt, change):
+    receipt, _ = official_receipt
+    data = json.loads(receipt.read_bytes())
+    change(data)
+    receipt.write_text(json.dumps(data))
+    result = daily.refresh(tmp_path / "host", as_of=CHECK, fetch=lambda url: url.encode(),
+                           permit_aggregates=True, fetch_total=lambda *_: [frees_is_row("2026-11-24")],
+                           fallback_receipt=receipt)
+    assert result["fallback_receipt_status"] == "invalid"
+    assert set(result["input_sources"].values()) == {"direct"}
+
+
+def test_incomplete_local_collection_preserves_previous_receipt(tmp_path, official_receipt):
+    receipt, _ = official_receipt
+    original = receipt.read_bytes()
+    with pytest.raises(ValueError, match="incomplete direct CFD"):
+        daily.refresh(tmp_path / "local", as_of=CHECK, fetch=lambda url: url.encode(),
+                      permit_aggregates=True, fetch_total=lambda *_: [], export_receipt=receipt)
+    assert receipt.read_bytes() == original

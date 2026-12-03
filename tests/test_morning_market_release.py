@@ -25,7 +25,7 @@ def test_early_and_final_revisions_and_encrypted_state_flow():
     early_steps = {step["name"]: step for step in early["steps"]}
     order = list(early_steps)
     for collector in ("Collect SKHY and KORU closing prices", "Collect bounded market indicators",
-                      "Collect unofficial market numerics", "Refresh public market chart history"):
+                      "Collect unofficial market numerics", "Refresh public market chart history", "Refresh CFD charts for Pages"):
         assert order.index(collector) < order.index("Export reviewed morning catalog and verify native database")
         legacy = next(step for step in forecast["steps"] if step["name"] == collector)
         assert "mode != 'morning'" in legacy["if"]
@@ -39,6 +39,7 @@ def test_early_and_final_revisions_and_encrypted_state_flow():
     assert set(review.MARKET_FILES) == {
         "unofficial_numerics.json", "market_indicators_status.json", "margin_credit_chart.json",
         "overseas-market-prices.json", "market-chart-history.json", "market-indicator-catalog.json", "derivative-sector-statistics.json",
+        "cfd_market_history.json", "cfd_frees_is_history.json", "cfd_status.json", "overseas-institutional-holdings.json",
     }
 
 

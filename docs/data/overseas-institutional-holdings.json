@@ -1,72 +1,168 @@
 {
-  "schema_version": 1,
-  "status": "ready",
-  "as_of": "2026-11-25",
+  "as_of": "2026-12-03",
   "coverage": "selected_filings",
-  "securities": {
-    "SKHY": {
-      "cusip": "78392B206",
-      "filings": [
-        {
-          "manager": "Metavasi Capital LP",
-          "shares": 70311,
-          "market_value_usd": 12947771,
-          "period_end": "2026-09-30",
-          "filed_at": "2026-11-16T16:31:06-05:00",
-          "accession": "0001892688-26-000184",
-          "table_url": "https://www.sec.gov/Archives/edgar/data/1864835/000189268826000184/xslForm13F_X02/metavasi13fsep2026.xml"
-        },
-        {
-          "manager": "GQG Partners LLC",
-          "shares": 166168,
-          "market_value_usd": 30600839,
-          "period_end": "2026-09-30",
-          "filed_at": "2026-11-13T08:36:33-05:00",
-          "accession": "0001062993-26-005956",
-          "table_url": "https://www.sec.gov/Archives/edgar/data/1697233/000106299326005956/xslForm13F_X02/form13fInfoTable.xml"
-        },
-        {
-          "manager": "Makena Capital Management LLC",
-          "shares": 78205,
-          "market_value_usd": 14401451,
-          "period_end": "2026-09-30",
-          "filed_at": "2026-11-06T13:56:42-05:00",
-          "accession": "0001359262-26-000006",
-          "table_url": "https://www.sec.gov/Archives/edgar/data/1359262/000135926226000006/xslForm13F_X02/Form13FInfoTable-Q3-26.xml"
-        }
-      ]
+  "manager_checks": {
+    "1024896": {
+      "accessions": [
+        "0000929638-26-004323"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-11-16",
+      "manager": "Cantor Fitzgerald, L. P.",
+      "period_end": "2026-09-30",
+      "status": "ready"
     },
+    "1359262": {
+      "accessions": [
+        "0001359262-26-000006"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-11-06",
+      "manager": "Makena Capital Management LLC",
+      "period_end": "2026-09-30",
+      "status": "ready"
+    },
+    "1697233": {
+      "accessions": [
+        "0001062993-26-005956"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-11-13",
+      "manager": "GQG Partners LLC",
+      "period_end": "2026-09-30",
+      "status": "ready"
+    },
+    "1864835": {
+      "accessions": [
+        "0001892688-26-000184"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-11-16",
+      "manager": "Metavasi Capital LP",
+      "period_end": "2026-09-30",
+      "status": "ready"
+    },
+    "2069260": {
+      "accessions": [
+        "0002069260-26-000005"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-10-21",
+      "manager": "Capstone Capital Management Ltd",
+      "period_end": "2026-09-30",
+      "status": "ready"
+    },
+    "2097025": {
+      "accessions": [
+        "0001172661-26-004565"
+      ],
+      "as_of": "2026-12-03",
+      "filing_date": "2026-10-16",
+      "manager": "Millennium Capital Advisors, LLC",
+      "period_end": "2026-09-30",
+      "status": "ready"
+    }
+  },
+  "schema_version": 1,
+  "securities": {
     "KORU": {
       "cusip": "25461A387",
       "filings": [
         {
+          "accession": "0000929638-26-004323",
+          "filed_at": "2026-11-16T15:29:06-05:00",
+          "filing_date": "2026-11-16",
+          "form": "13F-HR",
           "manager": "Cantor Fitzgerald, L. P.",
-          "shares": 20001,
           "market_value_usd": 400420,
           "period_end": "2026-09-30",
-          "filed_at": "2026-11-16T15:29:06-05:00",
-          "accession": "0000929638-26-004323",
+          "shares": 20001,
           "table_url": "https://www.sec.gov/Archives/edgar/data/1024896/000092963826004323/xslForm13F_X02/infotable.xml"
         },
         {
+          "accession": "0002069260-26-000005",
+          "filed_at": "2026-10-21T06:15:02-04:00",
+          "filing_date": "2026-10-21",
+          "form": "13F-HR",
           "manager": "Capstone Capital Management Ltd",
-          "shares": 128820,
           "market_value_usd": 2578976,
           "period_end": "2026-09-30",
-          "filed_at": "2026-10-21T06:15:02-04:00",
-          "accession": "0002069260-26-000005",
+          "shares": 128820,
           "table_url": "https://www.sec.gov/Archives/edgar/data/2069260/000206926026000005/xslForm13F_X02/2026Q3.xml"
         },
         {
+          "accession": "0001172661-26-004565",
+          "filed_at": "2026-10-16T12:26:54-04:00",
+          "filing_date": "2026-10-16",
+          "form": "13F-HR",
           "manager": "Millennium Capital Advisors, LLC",
-          "shares": 10968,
           "market_value_usd": 219584,
           "period_end": "2026-09-30",
-          "filed_at": "2026-10-16T12:26:54-04:00",
-          "accession": "0001172661-26-004565",
+          "shares": 10968,
           "table_url": "https://www.sec.gov/Archives/edgar/data/2097025/000117266126004565/xslForm13F_X02/infotable.xml"
         }
       ]
+    },
+    "SKHY": {
+      "cusip": "78392B206",
+      "filings": [
+        {
+          "accession": "0001892688-26-000184",
+          "filed_at": "2026-11-16T16:31:06-05:00",
+          "filing_date": "2026-11-16",
+          "form": "13F-HR",
+          "manager": "Metavasi Capital LP",
+          "market_value_usd": 12947771,
+          "period_end": "2026-09-30",
+          "shares": 70311,
+          "table_url": "https://www.sec.gov/Archives/edgar/data/1864835/000189268826000184/xslForm13F_X02/metavasi13fsep2026.xml"
+        },
+        {
+          "accession": "0000929638-26-004323",
+          "filed_at": "2026-11-16T15:29:06-05:00",
+          "filing_date": "2026-11-16",
+          "form": "13F-HR",
+          "manager": "Cantor Fitzgerald, L. P.",
+          "market_value_usd": 93228884,
+          "period_end": "2026-09-30",
+          "shares": 506266,
+          "table_url": "https://www.sec.gov/Archives/edgar/data/1024896/000092963826004323/xslForm13F_X02/infotable.xml"
+        },
+        {
+          "accession": "0001062993-26-005956",
+          "filed_at": "2026-11-13T08:36:33-05:00",
+          "filing_date": "2026-11-13",
+          "form": "13F-HR",
+          "manager": "GQG Partners LLC",
+          "market_value_usd": 30600839,
+          "period_end": "2026-09-30",
+          "shares": 166168,
+          "table_url": "https://www.sec.gov/Archives/edgar/data/1697233/000106299326005956/xslForm13F_X02/form13fInfoTable.xml"
+        },
+        {
+          "accession": "0001359262-26-000006",
+          "filed_at": "2026-11-06T13:56:42-05:00",
+          "filing_date": "2026-11-06",
+          "form": "13F-HR",
+          "manager": "Makena Capital Management LLC",
+          "market_value_usd": 14401451,
+          "period_end": "2026-09-30",
+          "shares": 78205,
+          "table_url": "https://www.sec.gov/Archives/edgar/data/1359262/000135926226000006/xslForm13F_X02/Form13FInfoTable-Q3-26.xml"
+        },
+        {
+          "accession": "0002069260-26-000005",
+          "filed_at": "2026-10-21T06:15:02-04:00",
+          "filing_date": "2026-10-21",
+          "form": "13F-HR",
+          "manager": "Capstone Capital Management Ltd",
+          "market_value_usd": 1473200,
+          "period_end": "2026-09-30",
+          "shares": 8000,
+          "table_url": "https://www.sec.gov/Archives/edgar/data/2069260/000206926026000005/xslForm13F_X02/2026Q3.xml"
+        }
+      ]
     }
-  }
+  },
+  "status": "ready"
 }
