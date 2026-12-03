@@ -96,6 +96,15 @@ def main() -> None:
         parser.error("Chart output and SQLite input must be different paths")
     try:
         chart = build_chart(args.sqlite, as_of=args.as_of)
+        if args.output.is_file():
+            # A split-only SQLite export cannot certify a new nationwide check.
+            previous = json.loads(args.output.read_bytes())
+            check = previous.get("last_check") or {}
+            checked = utc_stamp(check.get("checked_at"))
+            if previous.get("schema_version") == chart["schema_version"] and checked and checked <= utc_stamp(args.as_of.isoformat()):
+                chart.update({key: previous[key] for key in (
+                    "latest_total", "last_check", "last_primary_check", "next_evening_session",
+                ) if key in previous})
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.output.parent) as stage:
             temporary = Path(stage) / args.output.name

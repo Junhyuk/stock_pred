@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import unquote, urlencode
 
+from roboquant.index_forecast.automation_state import atomic_json
 from roboquant.index_forecast.official_credit import FSC_URL, _nonnegative_integer
 
 SERIES = "margin_credit_total"
@@ -167,3 +168,24 @@ def credit_history(first: date, through: date, cached, fetch, *, public_dir: Pat
             # Preserve the official workbook/snapshot during API or unit failures.
             pass
     return {SERIES: points}
+
+
+def update_credit_history(seed: Path, output: Path, total: dict) -> None:
+    """Advance only the total in a reviewed public history, preserving other series."""
+    if not seed.is_file():
+        return
+    history = json.loads(seed.read_bytes())
+    if history["schema_version"] != "market_chart_history_v1":
+        raise ValueError("Unrecognized market chart history")
+    row = history["series"][SERIES]
+    if row["unit"] != "KRW" or row["date_basis"] != "settlement_date":
+        raise ValueError("Unrecognized margin credit series")
+    values = dict(row["points"])
+    day, amount = total["date"], total["balance_krw"]
+    if values.get(day) == amount and output.is_file():
+        return
+    values[day] = amount
+    points = sorted(values.items())
+    row.update(points=points, coverage={"first": points[0][0], "last": points[-1][0], "rows": len(points)})
+    history["as_of_date"] = max(history["as_of_date"], day)
+    atomic_json(output, history)

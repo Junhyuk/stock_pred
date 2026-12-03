@@ -83,11 +83,13 @@ def test_late_morning_cannot_roll_to_the_next_anchor_after_market_close():
 
 def test_morning_completion_does_not_conflict_with_manual_postclose(monkeypatch, tmp_path):
     def payload(path):
-        return {'status': 'research_only', 'issuance_protocol': PROTOCOL, 'issued_at': '2026-11-30T00:02:00Z',
+        return {'status': 'research_only', 'issuance_protocol': PROTOCOL, 'issued_at': '2026-11-29T23:02:00Z',
                 'run_id': 'one', 'markets': [{'market': 'KOSPI', 'forecast_id': 'id',
-                    'context': {'stage': 'morning', 'target_date': '2026-11-30'},
+                    'context': {'stage': 'morning', 'target_date': '2026-11-30', 'prediction_cutoff': '2026-11-29T22:40:00Z',
+                                'issuance_deadline': '2026-11-30T00:00:00Z'},
                     'forecast': {'status': 'research_candidate', 'calibration_ready': True,
-                                 'expected_return': 0.01, 'p_up': .55}}]}
+                                 'expected_return': 0.01, 'p_up': .55, 'range_low': -.01, 'range_high': .03, 'fit_artifact_hash': 'hash', 'fit_provenance': 'live_captured',
+                                 'forecast_id': 'id', 'target_date': '2026-11-30'}}]}
     monkeypatch.setattr(postclose, 'verified_latest', payload)
     completed = postclose.verified_completion_records(tmp_path)
     assert all(row['operation_mode'] == 'morning' for row in completed)
@@ -95,7 +97,8 @@ def test_morning_completion_does_not_conflict_with_manual_postclose(monkeypatch,
     manual = [{'issuance_protocol': PROTOCOL, 'market': 'KOSPI', 'target_date': '2026-11-30'}]
     assert postclose.pending_markets(targets, manual, operation_mode='morning') == ['KOSPI']
     assert postclose.pending_markets(targets, completed, operation_mode='morning') == []
-    assert postclose.pending_markets(targets, manual) == []
+    assert postclose.pending_markets(targets, manual) == ['KOSPI']  # ambiguous legacy ledger
+    assert postclose.pending_markets(targets, [{**manual[0], 'completion_basis': completed[0]['completion_basis']}]) == []
 
 
 def test_us_morning_uses_latest_completed_session_and_actual_frozen_cutoff(tmp_path):

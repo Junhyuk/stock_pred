@@ -14,13 +14,13 @@ WORKFLOW = ROOT / ".github" / "workflows" / "premarket-research-forecast.yml"
 PUSH_FORECAST = ROOT / "scripts" / "push_forecast_commit.sh"
 
 
-def test_only_scheduled_workflow_runs_at_0730_kst_monday_through_saturday():
+def test_only_scheduled_forecast_runs_at_0730_kst_monday_through_saturday():
     text = WORKFLOW.read_text(encoding="utf-8")
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
     schedules = [entry["cron"] for entry in workflow["on"]["schedule"]]
     assert schedules == ["30 22 * * 0-5"]
     for path in WORKFLOW.parent.iterdir():
-        if path != WORKFLOW and path.suffix in {".yml", ".yaml"}:
+        if path not in (WORKFLOW, WORKFLOW.with_name("margin-credit.yml")) and path.suffix in {".yml", ".yaml"}:
             assert "schedule" not in yaml.load(path.read_text(), Loader=yaml.BaseLoader)["on"], path.name
     minute, hour = map(int, schedules[0].split()[:2])
     sunday = datetime(2026, 11, 22, hour, minute, tzinfo=UTC)
@@ -68,7 +68,7 @@ def test_morning_duplicate_stops_before_setup_and_committed_forecasts_can_redepl
     final = next(step for step in forecast["steps"] if step.get("id") == "publish")
     assert "Morning-Forecast-Date:" in final["run"]
     assert final["env"]["MARK_MORNING_COMPLETE"] == (
-        "${{ steps.operation.outputs.mode == 'morning' && steps.prices.outputs.status == 'ready' && "
+        "${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_model_a_complete == 'true' && "
         "steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}"
     )
 

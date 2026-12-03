@@ -6,10 +6,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from functools import partial
 from pathlib import Path
 
@@ -19,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "src")]
 
 from roboquant.index_forecast.automation_state import atomic_json
-from roboquant.index_forecast.official_credit import CreditSourceError, collect_credit_balances
+from roboquant.index_forecast.official_credit import FREESIS_URL, KST, CreditSourceError, collect_credit_balances
+from roboquant.index_forecast.market_calendar import exchange_schedule
 from roboquant.index_forecast.official_yields import collect_kr_yields, collect_us_yields
 from roboquant.index_forecast.session_input_store import (
     COLUMNS,
@@ -28,7 +28,8 @@ from roboquant.index_forecast.session_input_store import (
     append_inputs,
     read_inputs,
 )
-from scripts.export_margin_credit_chart import SOURCE_URL, build_chart
+from scripts.export_margin_credit_chart import MARKETS, POINTS_PER_MARKET, SOURCE, SOURCE_URL, build_chart
+from scripts.market_chart_credit import update_credit_history
 
 STATUS_FILE = "market_indicators_status.json"
 CHART_FILE = "margin_credit_chart.json"
@@ -76,7 +77,8 @@ def _read_seed(seed: Path, *, include_chart: bool) -> list[dict]:
         ):
             # The public chart supplies a conservative receipt for older
             # points when a runner starts without its private cache.
-            for market in ("KOSPI", "KOSDAQ"):
+            known = {(row["market"], row["observation_date"]) for row in rows if row["series"] == MARGIN}
+            for market in MARKETS:
                 rows.extend(
                     {
                         "market": market,
@@ -90,17 +92,20 @@ def _read_seed(seed: Path, *, include_chart: bool) -> list[dict]:
                         "is_final": None,
                         "availability_policy": "observed",
                     }
-                    for item in saved["markets"][market][-90:]
+                    for item in saved["markets"][market][-POINTS_PER_MARKET:]
+                    if (market, item["date"]) not in known
                 )
     return rows
 
 
-def _source_results(as_of: datetime, ecos_key: str, fsc_key: str) -> tuple[dict, list[dict]]:
+def _source_results(as_of: datetime, ecos_key: str, fsc_key: str, *, credit_only: bool) -> tuple[dict, list[dict]]:
     operations = {
         "credit": partial(collect_credit_balances, as_of=as_of, api_key=fsc_key or None),
         "us_yields": partial(collect_us_yields, as_of=as_of),
         "kr_yields": partial(collect_kr_yields, as_of=as_of, api_key=ecos_key or None),
     }
+    if credit_only:
+        operations = {"credit": operations["credit"]}
     status = {}
     rows = []
 
@@ -153,15 +158,66 @@ def _latest_observations(sqlite: Path, *, as_of: datetime, obtained: list[dict])
     ]
 
 
+def _public_chart(
+    *, sqlite: Path, previous: dict, observations: list[dict], obtained: list[dict],
+    checked: datetime, slot: str,
+) -> dict:
+    chart = dict(previous)
+    if not chart:
+        chart = {
+            "schema_version": "margin_credit_chart_v1", "unit": "KRW", "source": SOURCE,
+            "source_url": SOURCE_URL, "snapshot_received_at": None,
+            "markets": {market: [] for market in MARKETS},
+        }
+    elif chart.get("schema_version") != "margin_credit_chart_v1" or chart.get("unit") != "KRW":
+        raise ValueError("Unrecognized public margin credit chart")
+    splits = {r["market"] for r in observations if r["series"] == MARGIN}
+    if set(MARKETS) <= splits and (
+        not previous or any(r["series"] == MARGIN and r["market"] in MARKETS for r in obtained)
+    ):
+        snapshot = build_chart(sqlite, as_of=checked)
+        for market in MARKETS:
+            # A restored runner may only have a subset of the reviewed public history.
+            points = {row["date"]: row for row in chart["markets"][market]}
+            points.update({row["date"]: row for row in snapshot["markets"][market]})
+            chart["markets"][market] = [points[day] for day in sorted(points)[-POINTS_PER_MARKET:]]
+        chart["snapshot_received_at"] = max(
+            filter(None, (chart.get("snapshot_received_at"), snapshot["snapshot_received_at"])),
+            key=datetime.fromisoformat,
+        )
+
+    total = next((r for r in observations if r["market"] == "GLOBAL" and r["series"] == MARGIN
+                  and r["source"] == KOFIA_CREDIT_SOURCE and r["value"] > 0), None)
+    prior = chart.get("latest_total", {})
+    success = False
+    if total and total["observation_date"] >= prior.get("date", ""):
+        chart["latest_total"] = {
+            "date": total["observation_date"], "balance_krw": int(total["value"]),
+            "received_at": total["received_at"], "source": total["source"], "source_url": FREESIS_URL,
+        }
+        success = total["tracking_status"] == "seen"
+    chart["last_check"] = {
+        "slot": slot, "checked_at": checked.isoformat(), "status": "success" if success else "failed",
+    }
+    if slot == "07:30":
+        chart["last_primary_check"] = chart["last_check"]
+    local = checked.astimezone(KST)
+    first = local.date() + timedelta(days=local.time() >= time(18, 30))
+    _, sessions = exchange_schedule("XKRX", first, first + timedelta(days=31))
+    chart["next_evening_session"] = sessions[0].date().isoformat()
+    return chart
+
+
 def collect_indicators(
-    *, sqlite: Path, output: Path, seed: Path, ecos_key: str, fsc_key: str
+    *, sqlite: Path, output: Path, seed: Path, ecos_key: str, fsc_key: str,
+    credit_only: bool = False, credit_slot: str = "manual",
 ) -> dict:
     if sqlite.resolve().is_relative_to(output.resolve()) or sqlite.resolve().is_relative_to(
         seed.resolve()
     ):
         raise ValueError("The private SQLite path must be outside the public directories")
     started = datetime.now(UTC)
-    source_status, obtained = _source_results(started, ecos_key, fsc_key)
+    source_status, obtained = _source_results(started, ecos_key, fsc_key, credit_only=credit_only)
     # A reviewed public observation can be newer than an encrypted runner
     # cache. Preserve its original receipt even during a provider outage.
     seed_rows = _read_seed(seed, include_chart=not sqlite.is_file())
@@ -177,16 +233,29 @@ def collect_indicators(
         "inserted": inserted,
         "production_weight": 0.0,
     }
-    chart = output / CHART_FILE
-    credit_markets = {row["market"] for row in observations if row["series"] == MARGIN}
-    market_update = any(
-        row["series"] == MARGIN and row["market"] in {"KOSPI", "KOSDAQ"} for row in obtained
+    if credit_only:
+        # The top-level check time describes the last all-indicator collection.
+        # An independent credit check must preserve the dates and state of yields.
+        previous = json.loads((seed / STATUS_FILE).read_bytes())
+        if previous.get("schema_version") != SCHEMA:
+            raise ValueError("Missing reviewed market indicator status")
+        report = {
+            **previous,
+            "sources": {**previous["sources"], "credit": {**source_status["credit"], "checked_at": finished.isoformat()}},
+            "observations": sorted(
+                [r for r in previous["observations"] if r["series"] != MARGIN]
+                + [r for r in observations if r["series"] == MARGIN], key=_key,
+            ),
+        }
+    chart_path = seed / CHART_FILE
+    chart = _public_chart(
+        sqlite=sqlite, previous=json.loads(chart_path.read_bytes()) if chart_path.is_file() else {},
+        observations=observations, obtained=obtained, checked=finished, slot=credit_slot,
     )
-    if market_update and {"KOSPI", "KOSDAQ"} <= credit_markets:
-        atomic_json(chart, build_chart(sqlite, as_of=finished))
-    elif not chart.is_file() and (seed / CHART_FILE).is_file():
-        output.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(seed / CHART_FILE, chart)
+    atomic_json(output / CHART_FILE, chart)
+    if chart.get("latest_total"):
+        update_credit_history(seed / "market-chart-history.json", output / "market-chart-history.json",
+                              chart["latest_total"])
     atomic_json(output / STATUS_FILE, report)
     return report
 
@@ -196,19 +265,22 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--sqlite", type=Path, required=True)
     parser.add_argument("--seed-dir", type=Path)
+    parser.add_argument("--credit-only", action="store_true", help="Collect only FreeSIS and optional official market splits")
+    parser.add_argument("--credit-slot", default="manual", choices=("07:30", "07:45", "18:30", "manual"))
     args = parser.parse_args()
     report = collect_indicators(
         sqlite=args.sqlite,
+        credit_only=args.credit_only,
+        credit_slot=args.credit_slot,
         output=args.output_dir,
         seed=args.seed_dir or args.output_dir,
         ecos_key=os.environ.get("BOK_ECOS_API_KEY", "").strip(),
         fsc_key=os.environ.get("DATA_GO_KR_SERVICE_KEY", "").strip(),
     )
-    print(
-        json.dumps(
-            {key: report[key] for key in ("checked_at", "sources", "inserted", "elapsed_seconds")}
-        )
-    )
+    if args.credit_only:
+        print(json.dumps(report["sources"]["credit"]))
+    else:
+        print(json.dumps({k: report[k] for k in ("checked_at", "sources", "inserted", "elapsed_seconds")}))
 
 
 if __name__ == "__main__":

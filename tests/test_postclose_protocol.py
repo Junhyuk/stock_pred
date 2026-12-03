@@ -282,7 +282,9 @@ def test_actual_postclose_cli_freeze_publish_and_partial_completion(tmp_path):
         assert payload['markets'][0]['context']['prediction_cutoff'] == '2026-11-16T09:02:00+00:00'
     checkout.operation('status', mode='postclose', now='2026-11-16T09:05:00+00:00')
     pending = checkout.operation('inputs', mode='postclose', now='2026-11-16T09:06:00+00:00')
-    assert set(pending['markets'].split(',')) == {'KOSDAQ', 'US_SPX'}
+    # Nov 16 is not the fit anchor: the KR publication contains only a usable
+    # retrospective reference and remains pending. The US contract is unchanged.
+    assert set(pending['markets'].split(',')) == {'KOSPI', 'KOSDAQ', 'US_SPX'}
 
 
 def test_postclose_cache_distinguishes_empty_start_from_failed_authentication(tmp_path):
@@ -300,12 +302,13 @@ def test_postclose_cache_distinguishes_empty_start_from_failed_authentication(tm
 
 
 @pytest.mark.parametrize('reference_ready', [False, True])
-def test_completion_requires_usable_calibrated_forecast_or_reference(tmp_path, monkeypatch, reference_ready):
+@pytest.mark.parametrize('market', ['KOSPI', 'US_SPX'])
+def test_only_us_completion_accepts_usable_reference(tmp_path, monkeypatch, reference_ready, market):
     from roboquant.index_forecast import postclose
-    row = {'market': 'KOSPI', 'forecast_id': 'id', 'context': {'target_date': '2026-11-17'},
+    row = {'market': market, 'forecast_id': 'id', 'context': {'target_date': '2026-11-17'},
            'forecast': {'status': 'not_ready'}, 'incumbent_reference': {
                'status': 'rejected' if reference_ready else 'not_ready', 'calibration_ready': reference_ready,
                'expected_return': .01 if reference_ready else None, 'p_up': .55 if reference_ready else None}}
     monkeypatch.setattr(postclose, 'verified_latest', lambda path: {'issuance_protocol': PROTOCOL,
-        'issued_at': '2026-11-16T09:05:00Z', 'run_id': 'run', 'markets': [row]} if path == tmp_path else {})
-    assert bool(postclose.verified_completion_records(tmp_path)) is reference_ready
+        'issued_at': '2026-11-16T09:05:00Z', 'run_id': 'run', 'markets': [row]} if path == (tmp_path if market == 'KOSPI' else tmp_path / 'us') else {})
+    assert bool(postclose.verified_completion_records(tmp_path)) is (reference_ready and market == 'US_SPX')

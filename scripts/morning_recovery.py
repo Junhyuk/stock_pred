@@ -15,6 +15,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from roboquant.research_publication import korean_model_a_records, morning_model_a_complete, verified_documents
+
 KST = ZoneInfo('Asia/Seoul')
 STATUS = 'docs/data/automation_status.json'
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
@@ -64,8 +66,19 @@ def completed_revision(day, repository):
     for line in changes.splitlines():
         revision, author, subject, marker = line.split('\t', 3)
         if author == BOT_EMAIL and subject == FINAL_SUBJECT and marker in ('', day):
-            if complete(json.loads(git('show', f'{revision}:{STATUS}')), day, repository):
-                return revision
+            status = json.loads(git('show', f'{revision}:{STATUS}'))
+            if not complete(status, day, repository):
+                continue
+            try:
+                # Read exact bytes (including trailing newline) from the same committed tree.
+                def read(name):
+                    return subprocess.check_output(['git', 'show', f'{revision}:docs/data/{name}'], stderr=subprocess.DEVNULL)
+                payload, receipt = verified_documents(read)
+                records = korean_model_a_records(payload, receipt['publication_checked_at'])
+                if morning_model_a_complete(status['inputs'], records, status['checked_at']):
+                    return revision
+            except (subprocess.CalledProcessError, KeyError, TypeError, ValueError, AttributeError):
+                continue
     return None
 
 

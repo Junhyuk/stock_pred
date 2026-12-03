@@ -175,7 +175,7 @@ def make_model_artifact(snapshot: dict, models: dict) -> dict:
 
 def validate_model_artifact(artifact: dict, features: list[str], settings: dict,
                             anchor_asof: str, *, require_live: bool = False,
-                            prediction_cutoff=None) -> None:
+                            prediction_cutoff=None, market: str | None = None) -> None:
     if content_hash({k: v for k, v in artifact.items() if k != 'artifact_hash'}) != artifact.get('artifact_hash'):
         raise ValueError('fit model artifact hash mismatch')
     snapshot = artifact['snapshot']
@@ -184,8 +184,11 @@ def validate_model_artifact(artifact: dict, features: list[str], settings: dict,
     if (snapshot['features'] != list(features) or snapshot['settings_hash'] != content_hash(settings)
             or snapshot['anchor_asof'] != anchor_asof):
         raise ValueError('fit model artifact protocol mismatch')
-    if snapshot.get('runtime') != runtime_fingerprint():
-        raise ValueError('fit model artifact runtime/source mismatch')
+    current = runtime_fingerprint()
+    if snapshot.get('runtime') != current:
+        from roboquant.index_forecast.kr_fit_compatibility import attested_capture
+        if not require_live or not attested_capture(market, artifact, current):
+            raise ValueError('fit model artifact runtime/source mismatch')
     current_anchor = session_anchor(anchor_asof, snapshot['calendar_name'], snapshot['origin'], snapshot['step'])
     if (current_anchor is None or current_anchor['calendar_prefix_hash'] != snapshot['calendar_prefix_hash']
             or current_anchor['anchor_asof'] != anchor_asof):

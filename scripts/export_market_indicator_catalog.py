@@ -209,11 +209,16 @@ def build_catalog(directory, now=None):
         by_id[id] = s
         result["series"].append(s)
 
+    margin = read(directory, "margin_credit_chart.json")
     history = read(directory, "market-chart-history.json")
     result["as_of_date"] = history.get("as_of_date")
     for key, s in history.get("series", {}).items():
         if not approved_market(key, s):
             continue
+        credit_check = margin.get("last_check") if key == "margin_credit_total" else None
+        state = s.get("status", "unknown")
+        if credit_check:
+            state = "ready" if credit_check["status"] == "success" else "stale"
         add(
             key,
             s.get("label", key),
@@ -224,7 +229,8 @@ def build_catalog(directory, now=None):
             s.get("date_basis"),
             s.get("points", []),
             note=s.get("note"),
-            status=s.get("status", "unknown"),
+            status=state,
+            updated_at=margin.get("latest_total", {}).get("received_at") if credit_check else None,
             **{field: s[field] for field in ("status_label", "expected_date") if field in s},
             chart_kind="points" if key == "margin_credit_total" else "line",
             country=s.get("country") or series_country(key),
@@ -288,7 +294,6 @@ def build_catalog(directory, now=None):
                 chart_kind="bar",
             )
 
-    margin = read(directory, "margin_credit_chart.json")
     for market, rows in margin.get("markets", {}).items():
         add(
             f"margin_{market.lower()}",
@@ -728,6 +733,21 @@ def validate_inputs(directory):
     ):
         if not {"KOSPI", "KOSDAQ"} <= inputs[name]["markets"].keys():
             raise ValueError(f"missing markets: {name}")
+    # The public card and the native history must agree before either can deploy.
+    credit = inputs["margin_credit_chart.json"]
+    if total := credit.get("latest_total"):
+        check = credit["last_check"]
+        received, checked = (datetime.fromisoformat(v) for v in (total["received_at"], check["checked_at"]))
+        if (not valid_date(total["date"]) or type(total["balance_krw"]) is not int or total["balance_krw"] <= 0
+                or total["source"] != "kofia_freesis_margin_credit"
+                or total["source_url"] != "https://freesis.kofia.or.kr/stat/main.do"
+                or received.utcoffset() is None or checked.utcoffset() is None or received > checked
+                or check["status"] not in ("success", "failed")
+                or check["slot"] not in ("07:30", "07:45", "18:30", "manual")):
+            raise ValueError("invalid official margin credit receipt")
+        series = inputs["market-chart-history.json"]["series"]["margin_credit_total"]
+        if dict(series["points"]).get(total["date"]) != total["balance_krw"]:
+            raise ValueError("public and native margin credit values differ")
     if (
         not {"with_margin", "without_margin"}
         <= inputs["cfd_frees_is_history.json"]["series"].keys()

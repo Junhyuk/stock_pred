@@ -25,6 +25,7 @@ permissions:
 concurrency:
   group: ${{ inputs.mode == 'preview' && 'bc-preview' || 'premarket-research-forecast' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   market_data:
@@ -96,7 +97,7 @@ jobs:
         env:
           BOK_ECOS_API_KEY: ${{ secrets.BOK_ECOS_API_KEY }}
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-        run: python scripts/collect_market_indicators.py --output-dir docs/data --sqlite data/processed/robo_session_inputs.sqlite
+        run: python scripts/collect_market_indicators.py --output-dir docs/data --sqlite data/processed/robo_session_inputs.sqlite --credit-slot 07:30
       - name: Collect unofficial market numerics
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
@@ -195,7 +196,7 @@ jobs:
         run: python scripts/accuracy_operation.py --phase gate --mode "${{ inputs.mode || 'auto' }}" --schedule "${{ github.event.schedule }}"
       - name: Install forecast and verification stack
         if: steps.operation.outputs.allowed == 'true'
-        run: python -m pip install -e '.[forecast,dev]' 'scikit-learn==1.9.1'
+        run: python -m pip install -e '.[forecast,dev]' 'numpy==2.5.5' 'scikit-learn==1.9.1' 'lightgbm==4.7.0' 'exchange-calendars==4.13.3'
       - name: Verify premarket gate and refresh contracts
         if: steps.operation.outputs.allowed == 'true'
         run: python -m pytest -q tests/test_premarket_trading_day_gate.py tests/test_premarket_workflow_smoke.py tests/test_postclose_protocol.py tests/test_index_constituents.py
@@ -485,7 +486,7 @@ jobs:
         run: python -m pytest -q tests/test_cfd_research.py tests/test_cfd_daily_refresh.py tests/test_frees_is_cfd.py
       - name: Validate scheduled morning clocks and two-stage publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
-        run: python -m pytest -q tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py
+        run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py
       - name: Validate without publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: |
@@ -527,6 +528,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
       - name: Record operational state
+        id: operational_status
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
         run: python scripts/accuracy_operation.py --phase status --mode "${{ steps.operation.outputs.mode }}" --kr-outcome "${{ steps.kr_forecast.outcome }}" --us-outcome "${{ steps.us_forecast.outcome }}" --reason "${{ steps.prices.outputs.reason || 'completed' }}"
       - name: Export market chart model inputs from the issued run
@@ -551,7 +553,7 @@ jobs:
       - name: Commit reviewed public payloads
         id: publish
         env:
-          MARK_MORNING_COMPLETE: ${{ steps.operation.outputs.mode == 'morning' && steps.prices.outputs.status == 'ready' && steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}
+          MARK_MORNING_COMPLETE: ${{ steps.operation.outputs.mode == 'morning' && steps.operational_status.outputs.morning_model_a_complete == 'true' && steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}
           MORNING_DATE: ${{ steps.operation.outputs.kst_date }}
           REVIEWED_MARKET_BASE: "true"
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()

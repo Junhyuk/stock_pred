@@ -6,6 +6,9 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from roboquant.index_forecast.automation_state import morning_anchor
+from roboquant.research_publication import (
+    KR_MARKETS, MODEL_A_BASIS, calibrated, korean_model_a_records, verified_documents,
+)
 
 PROTOCOL = 'after_close_daily_v1'
 LEGACY_PROTOCOL = 'premarket_v1'
@@ -54,7 +57,8 @@ def morning_fit_capture_allowed(close, cutoff) -> bool:
 
 def pending_markets(targets, completed, *, operation_mode=None):
     keys = {(row.get('issuance_protocol'), row.get('market'), row.get('target_date')) for row in completed
-            if operation_mode is None or row.get('operation_mode') == operation_mode}
+            if (operation_mode is None or row.get('operation_mode') == operation_mode)
+            and (row.get('market') not in KR_MARKETS or row.get('completion_basis') == MODEL_A_BASIS)}
     return [market for market, target in targets.items() if (PROTOCOL, market, target) not in keys]
 
 
@@ -80,15 +84,13 @@ def verified_completion_records(directory):
         payload = verified_latest(root)
         if payload.get('issuance_protocol') != PROTOCOL:
             continue
+        if root == Path(directory):
+            records.extend(korean_model_a_records(payload, payload['issued_at']))
+            continue
         for row in payload.get('markets', []):
-            if row.get('carried_forward'):
+            if row.get('carried_forward') or row.get('market') not in {'US_SPX', 'US_NASDAQ'}:
                 continue
-            import math
-            def usable(forecast):
-                return (forecast.get('status') in {'rejected', 'research_candidate'} and forecast.get('calibration_ready') is True
-                    and all(isinstance(forecast.get(k), (int, float)) and math.isfinite(forecast[k]) for k in ('expected_return', 'p_up'))
-                    and 0 <= forecast['p_up'] <= 1)
-            if not any(usable(row.get(key, {})) for key in ('forecast', 'incumbent_reference')):
+            if not any(calibrated(row.get(key)) for key in ('forecast', 'incumbent_reference')):
                 continue
             record = {'issuance_protocol': PROTOCOL, 'market': row['market'],
                 'target_date': row['context']['target_date'], 'run_id': payload['run_id'],
@@ -159,36 +161,12 @@ def carry_verified_markets(run, previous):
 
 
 def verified_latest(directory):
-    import hashlib
-    import json
     from pathlib import Path
     from roboquant.index_forecast.reliable_pipeline import _resolved_run
-    root = Path(directory)
     try:
-        receipt = json.loads((root / 'reliable_publication.json').read_text())
-        payload = None
-        for name in ('reliable_index_forecast.json', 'reliable_validation_report.json', 'reliable_model_card.json'):
-            raw = (root / name).read_bytes()
-            document = json.loads(raw)
-            if (receipt.get('payload_checksums', {}).get(name) != hashlib.sha256(raw).hexdigest()
-                or document.get('run_id') != receipt.get('run_id')):
-                return {}
-            if name == 'reliable_index_forecast.json':
-                payload = document
-        if (receipt.get('schema_version') != 'reliable_publication_v1' or receipt.get('status') != 'research_only'
-            or not receipt.get('publication_checked_at') or receipt.get('replay') is not False or payload.get('replay') is not False):
-            return {}
-        issued = pd.Timestamp(receipt['publication_checked_at'])
-        if issued.tzinfo is None:
-            return {}
-        for row in payload.get('markets', []):
-            if row.get('carried_forward'):
-                continue
-            context = row['context']
-            if not (pd.Timestamp(context['prediction_cutoff']) <= issued < pd.Timestamp(context['issuance_deadline'])):
-                return {}
+        payload, receipt = verified_documents(lambda name: (Path(directory) / name).read_bytes())
         return _resolved_run(payload, receipt)
-    except (OSError, KeyError, ValueError, TypeError):
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
         return {}
 
 

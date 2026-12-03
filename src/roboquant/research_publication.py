@@ -1,0 +1,109 @@
+"""Read compact publication receipts without installing the model stack."""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+KR_MARKETS = frozenset({'KOSPI', 'KOSDAQ'})
+PROTOCOL = 'after_close_daily_v1'
+MODEL_A_BASIS = 'calibrated_live_model_a_v1'
+
+
+def _clock(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise ValueError('publication clock requires a timezone')
+    return stamp
+
+
+def verified_documents(read_bytes):
+    receipt = json.loads(read_bytes('reliable_publication.json'))
+    if (receipt.get('schema_version') != 'reliable_publication_v1' or receipt.get('status') != 'research_only'
+            or receipt.get('replay') is not False or not receipt.get('run_id')):
+        raise ValueError('invalid live publication receipt')
+    issued = _clock(receipt['publication_checked_at'])
+    for name in ('reliable_index_forecast.json', 'reliable_validation_report.json', 'reliable_model_card.json'):
+        raw = read_bytes(name)
+        if receipt['payload_checksums'][name] != hashlib.sha256(raw).hexdigest():
+            raise ValueError('publication checksum mismatch')
+        document = json.loads(raw)
+        if document['run_id'] != receipt['run_id']:
+            raise ValueError('publication run ID mismatch')
+        if name == 'reliable_index_forecast.json':
+            payload = document
+    if payload.get('replay') is not False:
+        raise ValueError('replay cannot complete a live publication')
+    for row in payload['markets']:
+        if not row.get('carried_forward'):
+            ctx = row['context']
+            if not _clock(ctx['prediction_cutoff']) <= issued < _clock(ctx['issuance_deadline']):
+                raise ValueError('issuance outside the publication window')
+    return payload, receipt
+
+
+def calibrated(forecast):
+    return (isinstance(forecast, dict) and forecast.get('status') in {'rejected', 'research_candidate'}
+            and forecast.get('calibration_ready') is True
+            and all(type(forecast.get(k)) in (int, float) and math.isfinite(forecast[k])
+                    for k in ('expected_return', 'p_up'))
+            and 0 <= forecast['p_up'] <= 1)
+
+
+def korean_model_a_records(payload, checked_at):
+    """The caller must verify the receipt. Carried rows keep their original issue identity."""
+    records = []
+    if payload.get('issuance_protocol') != PROTOCOL:
+        return records
+    for row in payload.get('markets', []):
+        primary = row.get('forecast')
+        if (row.get('market') not in KR_MARKETS or not calibrated(primary)
+                or primary.get('fit_provenance') != 'live_captured' or not primary.get('fit_artifact_hash')):
+            continue
+        low, high = primary.get('range_low'), primary.get('range_high')
+        if (not all(type(v) in (int, float) and math.isfinite(v) for v in (low, high))
+                or not low <= primary['expected_return'] <= high):
+            continue
+        ctx = row['context']
+        carried = row.get('carried_forward')
+        issued = ctx.get('issued_at') if carried else checked_at
+        run_id = row.get('source_run_id') if carried else payload['run_id']
+        if (ctx.get('stage') not in {'morning', 'postclose'} or not run_id or not row.get('forecast_id')
+                or primary.get('forecast_id') != row['forecast_id'] or primary.get('target_date') != ctx['target_date']):
+            continue
+        try:
+            if not _clock(ctx['prediction_cutoff']) <= _clock(issued) < _clock(ctx['issuance_deadline']):
+                continue
+        except (KeyError, ValueError, TypeError):
+            continue
+        record = {'issuance_protocol': PROTOCOL, 'market': row['market'], 'target_date': ctx['target_date'],
+                  'run_id': run_id, 'forecast_id': row['forecast_id'], 'publication_checked_at': issued,
+                  'completion_basis': MODEL_A_BASIS}
+        if ctx['stage'] == 'morning':
+            record['operation_mode'] = 'morning'
+        records.append(record)
+    return records
+
+
+def morning_model_a_complete(inputs, records, checked_at):
+    if inputs.get('status') != 'ready':
+        return False
+    try:
+        checked = _clock(checked_at)
+        prepared = _clock(inputs['prepared_at'])
+        local = ZoneInfo('Asia/Seoul')
+        if prepared > checked or prepared.astimezone(local).date() != checked.astimezone(local).date():
+            return False
+    except (KeyError, TypeError, ValueError):
+        return False
+    sessions = inputs.get('kr_sessions') or []
+    targets = {s['index_code']: s.get('target_date') for s in sessions
+               if s.get('stage') == 'morning' and s.get('status') == 'ready'}
+    if set(targets) != KR_MARKETS or not all(targets.values()) or len(set(targets.values())) != 1:
+        return False
+    return all(any(record.get('completion_basis') == MODEL_A_BASIS and record.get('operation_mode') == 'morning'
+                   and record['market'] == market and record['target_date'] == target
+                   and _clock(record['publication_checked_at']) <= _clock(checked_at)
+                   for record in records) for market, target in targets.items())

@@ -1,4 +1,5 @@
 """Use actual commits and the public revision receipt to decide scheduled recovery."""
+import hashlib
 import io
 import json
 import subprocess
@@ -17,7 +18,30 @@ CHECKED = '2026-12-02T22:55:00+00:00'
 PREPARED = '2026-12-02T22:39:00+00:00'
 BOT = '41898282+github-actions[bot]@users.noreply.github.com'
 SUBJECT = 'Publish verified forecast context and economic calendar observations.'
-STATUS = Path('docs/data/automation_status.json')
+STATUS = Path(recovery.STATUS)  # relative to the disposable Git checkout in the commit fixture
+
+
+def rows():
+    return [{'market': market, 'forecast_id': market + '-id',
+             'context': {'stage': 'morning', 'target_date': DAY, 'prediction_cutoff': PREPARED,
+                         'issuance_deadline': DAY + 'T09:00:00+09:00'},
+             'forecast': {'status': 'rejected', 'calibration_ready': True, 'fit_provenance': 'live_captured',
+                          'fit_artifact_hash': market + '-hash', 'p_up': .51, 'expected_return': -.001, 'range_low': -.01, 'range_high': .03,
+                          'forecast_id': market + '-id', 'target_date': DAY}} for market in ('KOSPI', 'KOSDAQ')]
+
+
+def publish(markets):
+    root = STATUS.parent
+    receipt = {'schema_version': 'reliable_publication_v1', 'run_id': 'issued', 'publication_checked_at': CHECKED,
+               'replay': False, 'status': 'research_only', 'payload_checksums': {}}
+    for name in ('reliable_index_forecast.json', 'reliable_validation_report.json', 'reliable_model_card.json'):
+        payload = {'run_id': 'issued'}
+        if name == 'reliable_index_forecast.json':
+            payload.update(replay=False, issuance_protocol='after_close_daily_v1', markets=markets)
+        raw = json.dumps(payload).encode()
+        (root / name).write_bytes(raw)
+        receipt['payload_checksums'][name] = hashlib.sha256(raw).hexdigest()
+    (root / 'reliable_publication.json').write_text(json.dumps(receipt))
 
 
 @pytest.fixture
@@ -47,13 +71,16 @@ def commit(tmp_path, monkeypatch):
         return git('rev-parse', 'HEAD')
 
     add('early market release')
+    publish(rows())
     return add
 
 
 def status(**changes):
     return {
         'mode': 'morning', 'allowed': True, 'kst_date': DAY, 'checked_at': CHECKED,
-        'inputs': {'status': 'ready', 'kr': True, 'us': True, 'prepared_at': PREPARED},
+        'inputs': {'status': 'ready', 'kr': True, 'us': True, 'prepared_at': PREPARED,
+                   'kr_sessions': [{'index_code': market, 'target_date': DAY, 'stage': 'morning', 'status': 'ready'}
+                                   for market in ('KOSPI', 'KOSDAQ')]},
         'forecast_step_outcomes': {'kr': 'success', 'us': 'success'},
         'run_url': f'https://github.com/{REPO}/actions/runs/123', **changes,
     }
@@ -97,15 +124,69 @@ def test_live_publication_skips_on_exact_or_descendant_revision(commit, marker):
         }
 
 
-def test_legitimate_abstention_counts_and_deploys_a_pinned_tip(commit):
+def test_verified_completion_deploys_a_pinned_tip(commit):
     early = commit('reviewed early market data')
-    inputs = {'status': 'ready', 'kr': False, 'us': False, 'prepared_at': PREPARED}
+    inputs = {**status()['inputs'], 'kr': False, 'us': False}
     outcomes = {'kr': 'skipped', 'us': 'skipped'}
     commit(SUBJECT, status(inputs=inputs, forecast_step_outcomes=outcomes), marker=DAY)
     tip = commit('Later reviewed site changes')
     for live in (None, early):
         decision = recovery.decide(NOW, REPO, lambda live=live: live)
         assert decision == {'action': 'deploy', 'revision': tip, 'kst_date': DAY}
+
+
+@pytest.mark.parametrize('problem', ['missing', 'tampered', 'reference_only', 'stale', 'partial', 'us_only', 'late'])
+def test_old_completion_marker_requires_both_current_verified_korean_primaries(commit, problem):
+    markets = rows()
+    if problem == 'reference_only':
+        for row in markets:
+            row['incumbent_reference'] = row['forecast']
+            row['forecast'] = {'status': 'not_ready'}
+    if problem == 'stale':
+        markets[0]['context']['target_date'] = markets[0]['forecast']['target_date'] = '2026-12-02'
+    if problem == 'partial':
+        markets = markets[:1]
+    if problem == 'us_only':
+        markets[0]['market'] = 'US_SPX'
+    if problem == 'late':
+        markets[0]['context']['issuance_deadline'] = CHECKED
+    publish(markets)
+    if problem == 'missing':
+        (STATUS.parent / 'reliable_publication.json').unlink()
+    if problem == 'tampered':
+        (STATUS.parent / 'reliable_validation_report.json').write_text('{}')
+    commit(SUBJECT, status(), marker=DAY)
+    assert recovery.decide(NOW, REPO, undecided)['action'] == 'run'
+
+
+def test_partial_retry_keeps_only_verified_primary_and_checks_carried_original_clock(commit):
+    from roboquant.index_forecast.postclose import pending_markets, verified_completion_records
+    from roboquant.research_publication import morning_model_a_complete
+
+    markets = rows()
+    markets[1]['incumbent_reference'] = markets[1]['forecast']
+    markets[1]['forecast'] = {'status': 'not_ready'}
+    publish(markets)
+    verified = verified_completion_records(STATUS.parent)
+    targets = dict.fromkeys(('KOSPI', 'KOSDAQ'), DAY)
+    assert pending_markets(targets, verified, operation_mode='morning') == ['KOSDAQ']
+    assert not morning_model_a_complete(status()['inputs'], verified, CHECKED)
+
+    markets = rows()
+    first = markets[0]
+    first.update(carried_forward=True, source_run_id='original')
+    first['context']['issued_at'] = PREPARED
+    publish(markets)
+    verified = verified_completion_records(STATUS.parent)
+    assert verified[0]['run_id'] == 'original'
+    assert verified[0]['publication_checked_at'] == PREPARED
+    assert pending_markets(targets, verified, operation_mode='morning') == []
+    assert morning_model_a_complete(status()['inputs'], verified, CHECKED)
+
+    first['context']['issued_at'] = first['context']['issuance_deadline']
+    publish(markets)
+    verified = verified_completion_records(STATUS.parent)
+    assert pending_markets(targets, verified, operation_mode='morning') == ['KOSPI']
 
 
 def test_early_only_or_copied_marker_never_hides_missed_forecast(commit):

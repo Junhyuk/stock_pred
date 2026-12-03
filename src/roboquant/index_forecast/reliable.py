@@ -636,7 +636,7 @@ def evaluate_reliable_forecasts(frame: pd.DataFrame, *, feature_groups: dict[str
 def forecast_reliable_latest(history: pd.DataFrame, latest: pd.DataFrame, evaluation: dict, *,
                              settings: ReliableSettings | None = None,
                              fit_artifact: dict | None = None,
-                             require_live_snapshot: bool = False) -> dict:
+                             require_live_snapshot: bool = False, market: str | None = None) -> dict:
     """Refit the frozen selection; use only prior mature OOF records for calibration."""
     config = settings or ReliableSettings()
     selection = evaluation.get("selected")
@@ -666,7 +666,7 @@ def forecast_reliable_latest(history: pd.DataFrame, latest: pd.DataFrame, evalua
                                            else "missing_anchor_snapshot"], **anchor}
     try:
         validate_model_artifact(artifact, features, asdict(config), anchor["anchor_asof"],
-                                require_live=require_live_snapshot, prediction_cutoff=cutoff)
+                                require_live=require_live_snapshot, prediction_cutoff=cutoff, market=market)
     except (ValueError, KeyError, TypeError) as error:
         return {**result, "gate_reasons": [str(error)], **anchor}
     snapshot = artifact["snapshot"]
@@ -761,7 +761,7 @@ def resolve_live_fit(history: pd.DataFrame, latest: pd.DataFrame, selection: dic
             return {**unavailable, **metadata, "reason": artifact["snapshot"]["reason"],
                     "failed_at": artifact["snapshot"].get("fit_cutoff")}
         validate_model_artifact(artifact, features, asdict(settings), anchor["anchor_asof"],
-                                require_live=True, prediction_cutoff=cutoff)
+                                require_live=True, prediction_cutoff=cutoff, market=market)
         required = {"linear", "lightgbm"} if selection["family"] == "ensemble" else {selection["family"]}
         if not required.issubset(artifact["models"]):
             raise ValueError("fit model artifact family mismatch")

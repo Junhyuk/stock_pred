@@ -97,9 +97,13 @@ def test_partial_run_keeps_market_chart_and_appends_keyless_source(monkeypatch, 
 
     assert report["sources"]["kr_yields"] == {"status": "ready", "reason": None}
     assert report["sources"]["credit"]["status"] == "partial"
-    assert (output / "margin_credit_chart.json").read_bytes() == (
-        seed / "margin_credit_chart.json"
-    ).read_bytes()
+    chart = json.loads((output / tracker.CHART_FILE).read_bytes())
+    old_chart = json.loads((seed / tracker.CHART_FILE).read_bytes())
+    assert chart["markets"] == old_chart["markets"]
+    assert chart["snapshot_received_at"] == old_chart["snapshot_received_at"]
+    assert chart["latest_total"]["balance_krw"] == 26_266_366_000_000
+    assert chart["latest_total"]["date"] == NEWER_THAN_SEED["day"]
+    assert chart["last_check"]["status"] == "success"
     latest = {(row["market"], row["series"]): row for row in report["observations"]}
     assert latest["KOSPI", "MARGIN_CREDIT_BALANCE"]["tracking_status"] == "retained"
     assert latest["GLOBAL", "US_YIELD_1Y"]["value"] == 4.62
@@ -172,7 +176,7 @@ def test_existing_runner_cache_imports_newer_public_receipt_once_without_replayi
             row.update(public_row)
     (output / tracker.STATUS_FILE).write_text(json.dumps(first))
     # With a restored private database only the reviewed status rows are needed.
-    (output / tracker.CHART_FILE).write_text("not read during warm restore")
+    split_history = json.loads((output / tracker.CHART_FILE).read_bytes())["markets"]
     for inserted in (1, 0):
         report = tracker.collect_indicators(sqlite=db, output=output, seed=output, ecos_key="", fsc_key="")
         actual = next(row for row in report["observations"] if row["market"] == "GLOBAL" and row["series"] == tracker.MARGIN)
@@ -180,3 +184,57 @@ def test_existing_runner_cache_imports_newer_public_receipt_once_without_replayi
         assert actual["received_at"] == "2026-11-24T10:00:00.000000+00:00"
         assert report["inserted"] == inserted
         assert report["sources"]["credit"]["status"] == "unavailable"
+        chart = json.loads((output / tracker.CHART_FILE).read_bytes())
+        assert chart["markets"] == split_history
+        assert chart["last_check"]["status"] == "failed"
+        assert chart["latest_total"]["date"] == NEWER_THAN_SEED["day"]
+
+
+def test_credit_only_rechecks_same_value_and_preserves_original_observations(monkeypatch, tmp_path, seed):
+    before = json.loads((seed / tracker.STATUS_FILE).read_bytes())
+    latest = observation(tracker.MARGIN, 26_240_000_000_000, "kofia_freesis_margin_credit",
+                         unit="KRW", **NEWER_THAN_SEED)
+    source_rows = [latest]
+    monkeypatch.setattr(tracker, "collect_credit_balances", lambda **_: source_rows)
+    monkeypatch.setattr(tracker, "collect_us_yields", lambda **_: pytest.fail("unrequested US yields"))
+    monkeypatch.setattr(tracker, "collect_kr_yields", lambda **_: pytest.fail("unrequested Korean yields"))
+    output = tmp_path / "working"
+    shutil.copytree(seed, output)
+    history_path = output / "market-chart-history.json"
+    other_series = {"unit": "index", "points": [["2026-11-23", 100]]}
+    history_path.write_text(json.dumps({
+        "schema_version": "market_chart_history_v1", "as_of_date": "2026-11-24",
+        "series": {"kospi": other_series, "margin_credit_total": {"unit": "KRW",
+                   "date_basis": "settlement_date", "points": [["2026-11-23", 101]]}},
+    }))
+
+    def run(slot):
+        return tracker.collect_indicators(sqlite=tmp_path / "private.sqlite", output=output, seed=output,
+                                          ecos_key="", fsc_key="", credit_only=True, credit_slot=slot)
+
+    report = run("07:30")
+    primary = json.loads((output / tracker.CHART_FILE).read_bytes())
+    assert primary["latest_total"]["balance_krw"] == latest["value"]
+    assert primary["last_check"] == primary["last_primary_check"]
+    assert primary["last_check"]["slot"] == "07:30"
+    assert primary["last_check"]["status"] == "success"
+    assert report["checked_at"] == before["checked_at"]
+    assert report["sources"]["us_yields"] == before["sources"]["us_yields"]
+    assert report["sources"]["credit"]["checked_at"] == primary["last_check"]["checked_at"]
+    assert [r for r in report["observations"] if r["series"] != tracker.MARGIN] == [
+        r for r in before["observations"] if r["series"] != tracker.MARGIN]
+    history = json.loads(history_path.read_bytes())
+    assert history["series"]["kospi"] == other_series
+    credit = history["series"]["margin_credit_total"]
+    assert credit["points"] == [["2026-11-23", 101], [NEWER_THAN_SEED["day"], latest["value"]]]
+    assert credit["coverage"]["rows"] == 2
+
+    source_rows.clear()
+    previous_history = history_path.read_bytes()
+    run("18:30")
+    evening = json.loads((output / tracker.CHART_FILE).read_bytes())
+    assert evening["last_primary_check"] == primary["last_primary_check"]
+    assert evening["last_check"]["status"] == "failed"
+    assert evening["latest_total"] == primary["latest_total"]
+    assert evening["markets"] == primary["markets"]
+    assert history_path.read_bytes() == previous_history

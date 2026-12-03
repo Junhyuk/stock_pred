@@ -256,9 +256,14 @@ def main():
                     result['us'] = False
                 result['us_reason'] = 'eligible_actual_context' if result['us'] else 'current_us_session_open_or_unavailable'
         if frozen_forecast and paths:
-            from roboquant.index_forecast.postclose import pending_markets
+            from roboquant.index_forecast.postclose import pending_markets, verified_completion_records
             completed_path = ROOT / 'docs/data/postclose_completions.json'
             completed = json.loads(completed_path.read_text()).get('records', []) if completed_path.is_file() else []
+            # Recheck the actual KR cards and receipt on each retry, including
+            # legacy publications. A ledger entry alone cannot prove a live A.
+            from roboquant.research_publication import KR_MARKETS
+            completed = [row for row in completed if row.get('market') not in KR_MARKETS]
+            completed.extend(row for row in verified_completion_records(ROOT / 'docs/data') if row['market'] in KR_MARKETS)
             targets = {item['index_code']: item['target_date'] for item in result.get('kr_sessions', []) if item['status'] == 'ready'}
             if result['us']:
                 targets.update({market: following.iloc[0].session_date for market in ('US_SPX', 'US_NASDAQ')})
@@ -292,7 +297,11 @@ def main():
                 return (row['issuance_protocol'], row['market'], row['target_date'], row.get('operation_mode'))
             records = {completion_key(row): row for row in old}
             for record in new:
-                records.setdefault(completion_key(record), record)
+                key = completion_key(record)
+                if record.get('completion_basis') and not records.get(key, {}).get('completion_basis'):
+                    records[key] = record
+                else:
+                    records.setdefault(key, record)
             state.atomic_json(completions, {'schema_version': 'postclose_completions_v1', 'records': list(records.values())})
             outcomes = {'kr': args.kr_outcome, 'us': args.us_outcome}
             failed = [market for market, outcome in outcomes.items() if outcome == 'failure']
@@ -300,6 +309,11 @@ def main():
             fresh = [row['market'] for row in new if prepared_at and state._utc(row['publication_checked_at']) >= state._utc(prepared_at)]
             result.update(forecast_step_outcomes=outcomes, new_usable_forecast_markets=fresh,
                 reason='partial_forecast_failure:' + ','.join(failed) if failed else 'new_research_forecasts_published' if fresh else 'no_new_usable_forecast; current_closes_independent')
+            if mode == 'morning':
+                from roboquant.research_publication import morning_model_a_complete
+                result['morning_model_a_complete'] = morning_model_a_complete(result.get('inputs') or {}, new, now.isoformat())
+                if not result['morning_model_a_complete'] and not failed:
+                    result['reason'] = 'korean_model_a_incomplete'
             result.update(next_scheduled_cutoff='07:30 Asia/Seoul; Monday-Saturday',
                           prepared_input_policy='Actual completed collection snapshot cutoff; independent market targets; immutable receipts.')
         result['daily_completed_date'] = (completed_publication_date(result)

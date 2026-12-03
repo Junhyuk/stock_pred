@@ -572,7 +572,7 @@ def run_reliable_pipeline(sqlite_path: str | Path, output_dir: str | Path, *, co
                 allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff) if morning else
                                context["stage"] == "premarket_final" or (postclose and cutoff.tz_convert(KST).date().isoformat() == context["asof_date"])))
             forecast = forecast_reliable_latest(history, latest, evaluation, settings=settings,
-                fit_artifact=fit_state.get("artifact"), require_live_snapshot=True)
+                fit_artifact=fit_state.get("artifact"), require_live_snapshot=True, market=market)
             if fit_state.get("reason"):
                 forecast["gate_reasons"] = list(dict.fromkeys([*forecast["gate_reasons"], fit_state["reason"]]))
         else:

@@ -1,0 +1,103 @@
+name: Official margin credit
+
+on:
+  schedule:
+    # Sunday 07:30 KST. Monday–Saturday's primary runs in the morning market job.
+    - cron: "30 22 * * 6"
+    # Daily 07:45 KST fallback and 18:30 KST on XKRX trading days.
+    - cron: "45 22 * * *"
+    - cron: "30 9 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Check the published primary receipt only after any in-flight morning run completes.
+concurrency:
+  group: premarket-research-forecast
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  credit:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.publish.outputs.revision }}
+      status: ${{ steps.publish.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Check the current morning receipt
+        id: gate
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: python3 scripts/credit_refresh_gate.py --schedule "$SCHEDULE"
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install calendar and collector dependencies
+        if: steps.gate.outputs.run == 'true'
+        run: python -m pip install 'pandas>=2.2' 'exchange-calendars>=4.5' 'scikit-learn==1.9.1' pyyaml
+      - name: Check the evening XKRX session
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.slot == '18:30'
+        id: calendar
+        run: python scripts/premarket_trading_day_gate.py
+      - name: Collect official credit only
+        id: collect
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.slot != '18:30' || steps.calendar.outputs.run == 'true')
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          SLOT: ${{ steps.gate.outputs.slot }}
+        run: |
+          python scripts/collect_market_indicators.py --credit-only --credit-slot "$SLOT" \
+            --output-dir docs/data --sqlite "$RUNNER_TEMP/credit.sqlite"
+      - name: Verify the native catalog and database
+        if: steps.collect.outcome == 'success'
+        run: |
+          python scripts/export_market_indicator_catalog.py --data-dir docs/data
+          python scripts/export_market_indicator_sqlite.py --data-dir docs/data --output-dir "$RUNNER_TEMP/verified-market"
+      - name: Publish reviewed credit data
+        id: publish
+        if: steps.collect.outcome == 'success'
+        env:
+          REVIEWED_MARKET_BASE: "true"
+        run: |
+          set -euo pipefail
+          git add -- docs/data/margin_credit_chart.json docs/data/market_indicators_status.json \
+                     docs/data/market-chart-history.json docs/data/market-indicator-catalog.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish official margin credit check.'
+          bash scripts/push_forecast_commit.sh
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "status=$(jq -er '.last_check.status' docs/data/margin_credit_chart.json)" >> "$GITHUB_OUTPUT"
+          jq '{latest_total,last_check,next_evening_session}' docs/data/margin_credit_chart.json >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: credit
+    if: needs.credit.outputs.revision != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/github-pages.yml
+    with:
+      revision: ${{ needs.credit.outputs.revision }}
+      phase: credit
+
+  source_status:
+    needs: [credit, deploy]
+    if: needs.credit.outputs.status == 'failed'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'FreeSIS could not confirm the latest nationwide total. Pages retains the previous verified values.' >&2
+          exit 1
