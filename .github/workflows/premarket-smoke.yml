@@ -24,7 +24,11 @@ jobs:
           python-version: "3.12"
       - name: Read and validate the official market table
         id: table
-        run: python scripts/probe_credit_runner.py
-      - name: Check national summary after table failure
+        run: python scripts/probe_credit_runner.py table
+      - name: Check dated national summary after table failure
+        id: stock
         if: failure() && steps.table.outcome == 'failure'
-        run: python scripts/probe_credit_runner.py --summary-only
+        run: python scripts/probe_credit_runner.py stock-summary
+      - name: Check national homepage card after dated summary failure
+        if: failure() && steps.stock.outcome == 'failure'
+        run: python scripts/probe_credit_runner.py homepage
