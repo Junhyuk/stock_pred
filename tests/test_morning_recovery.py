@@ -58,6 +58,15 @@ def cpu_pair():
     return {'model_b_forecast.json': b, 'model_c_forecast.json': c}
 
 
+@pytest.fixture(autouse=True)
+def actions_files(tmp_path, monkeypatch):
+    # The hosted runner also sets these variables; fixture runs must only write locally.
+    summary, output = tmp_path / 'summary', tmp_path / 'outputs'
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    return summary, output
+
+
 @pytest.fixture
 def commit(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -282,11 +291,8 @@ def test_transient_page_error_retries_but_only_404_means_missing(monkeypatch):
         recovery.live_revision('https://pages.example')
 
 
-def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch):
-    output = Path('outputs')
-    summary = Path('summary')
-    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
-    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch, actions_files):
+    summary, output = actions_files
     monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
     monkeypatch.setenv('MORNING_TRIGGER', 'backup')
     monkeypatch.setattr('sys.argv', ['morning_recovery.py'])
@@ -356,10 +362,12 @@ def test_probe_accepts_only_actual_market_jobs_for_this_kst_day():
     assert [run['id'] for run, _ in hits] == [7]
 
 
-def test_backup_skips_a_running_primary_after_its_market_job_finished(commit):
+def test_backup_skips_a_running_primary_after_its_market_job_finished(commit, actions_files):
     api, _ = actions_fixture(primary_jobs=[runner(10, status='in_progress')])
     result = recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')
     assert (result['action'], result['reason'], result['related_run_id']) == ('skip', 'morning_run_active', '10')
+    summary, _ = actions_files
+    assert 'Morning run 10 · schedule · market_data' in summary.read_text()
 
 
 @pytest.mark.parametrize('prior', ['failed_primary', 'skipped_preview', 'queued_unassigned', 'evening_credit'])
