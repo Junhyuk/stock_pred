@@ -248,7 +248,7 @@ jobs:
       && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
       && (!inputs.recovery || github.run_attempt == '1')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 7 || inputs.mode == 'validate' && 10 || 25 }}
+    timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 7 || inputs.mode == 'validate' && 18 || 25 }}
     permissions:
       contents: write
       actions: read

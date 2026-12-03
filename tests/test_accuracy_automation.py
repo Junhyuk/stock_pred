@@ -136,8 +136,8 @@ def test_workflow_has_one_morning_schedule_validation_and_encrypted_only_cache()
         if isinstance(cap, str):
             import re
             limits = [int(value) for pair in re.findall(r'&& (\d+)|\|\| (\d+)', cap) for value in pair if value]
-            # 7 is the bounded indicators-only validation; 6/10/25 are prepare, validate and the rest.
-            assert sorted(limits) == [6, 7, 10, 25]
+            # 7 is the bounded indicators-only validation; 6/18/25 are prepare, validate and the rest.
+            assert sorted(limits) == [6, 7, 18, 25]
             assert "inputs.mode == 'prepare'" in cap and "inputs.mode == 'validate'" in cap
         else:
             assert cap <= 25
