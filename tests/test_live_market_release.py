@@ -1,5 +1,6 @@
 """Check CDN verification independently of successful build and deployment steps."""
 import json
+from unittest.mock import Mock
 
 import pytest
 
@@ -66,12 +67,16 @@ def test_missing_sources_keep_the_old_observation_date(tmp_path):
     assert not source_checks_complete(checks)
 
 
-def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path):
+def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path, monkeypatch):
     import hashlib
     from datetime import datetime
-    from scripts.verify_live_market_release import CORE, FORECAST, KST, MORNING_RECEIPT, MORNING_B
+    from scripts.verify_live_market_release import CORE, FORECAST, MORNING_RECEIPT, MORNING_B
 
-    day = datetime.now(KST).date().isoformat()
+    instant = datetime.fromisoformat('2026-12-05T22:50:00+00:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = instant.astimezone
+    monkeypatch.setattr('scripts.verify_live_market_release.datetime', clock)
+    day = '2026-12-06'
     for name in (*CORE, *FORECAST):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)

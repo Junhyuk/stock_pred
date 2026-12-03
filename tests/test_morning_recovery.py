@@ -5,6 +5,7 @@ import json
 import subprocess
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import Mock
 from urllib.error import HTTPError
 
 import pytest
@@ -292,14 +293,18 @@ def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch):
     monkeypatch.setenv('GITHUB_RUN_ID', '123')
     monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '1')
     monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = NOW.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+
     def run_metadata(url, **kwargs):
         assert url.endswith('/actions/runs/123')
-        return {'created_at': recovery.datetime.now(recovery.UTC).isoformat()}
+        return {'created_at': PREPARED}
     monkeypatch.setattr(recovery, 'read_json', run_metadata)
     recovery.main()
     assert 'action=run' in output.read_text()
     assert 'revision=\n' in output.read_text()
-    assert all(word in summary.read_text() for word in ['backup', 'run', 'KST', 'publication'])
+    assert all(word in summary.read_text() for word in [DAY, 'backup', 'run', 'KST', 'publication'])
 
 
 def test_deploy_recovery_pins_forecast_after_an_unrelated_status_overwrite(commit):
