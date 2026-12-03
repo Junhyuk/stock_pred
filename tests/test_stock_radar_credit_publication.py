@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 from scripts.export_stock_radar_credit import FILENAME, stage_credit
 
@@ -74,7 +75,19 @@ class CreditPublicationTests(unittest.TestCase):
         self.assertIsNone(self.stage())
 
     def test_malformed_previous_feed_cannot_replace_good_deployment(self):
-        from unittest.mock import patch
         self.prior = {"schema_version": 2, "observation": None}
         with patch("scripts.export_stock_radar_credit.time.sleep"), self.assertRaises(RuntimeError):
             self.stage()
+
+    def test_site_stager_preserves_the_feed_when_called_by_an_older_workflow(self):
+        from scripts.stage_market_indicator_pages import stage_pages
+
+        previous = self.stage()
+        site = self.root / "site"
+        with patch("scripts.stage_market_indicator_pages.subprocess.check_output", return_value=b""), \
+             patch("scripts.stage_market_indicator_pages.stage_forecasts", side_effect=lambda path, *_: path.mkdir()), \
+             patch("scripts.stage_market_indicator_pages.stage_database"), \
+             patch("scripts.export_stock_radar_credit.previous_observation", return_value=previous), \
+             redirect_stdout(io.StringIO()):
+            stage_pages(site, BASE)
+        self.assertEqual(json.loads((site / "data" / FILENAME).read_text())["observation"], previous)

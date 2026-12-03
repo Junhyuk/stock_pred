@@ -77,16 +77,11 @@ jobs:
           esac
       - name: Stage only tracked reviewed Pages files and native chart database
         env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           python3 scripts/stage_market_indicator_pages.py --output-dir _site --previous-base-url "$PAGES_BASE_URL/data"
           jq -n --arg revision "$(git rev-parse HEAD)" '{revision: $revision}' > _site/market-release.json
-
-      - name: Stage official native credit observation
-        env:
-          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
-        run: python3 scripts/export_stock_radar_credit.py --output-dir _site/data --previous-base-url "$PAGES_BASE_URL/data"
 
       - name: Upload artifact
         id: pages_artifact

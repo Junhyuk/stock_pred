@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -28,6 +30,7 @@ from scripts.export_market_indicator_sqlite import (
 )
 
 from scripts.export_stock_radar_forecasts import stage_forecasts
+from scripts.export_stock_radar_credit import stage_credit
 
 
 def download(base_url, filename, destination, limit, request_id=None):
@@ -120,7 +123,7 @@ def stage_database(data_dir, target, previous_base_url, *, require_current=False
             shutil.copyfile(pair / name, target / name)
 
 
-def stage_pages(target, previous_base_url):
+def stage_pages(target, previous_base_url, *, credit_key=""):
     # A fresh staging directory prevents a retry from picking up private/untracked files.
     target.mkdir(parents=True, exist_ok=True)
     if any(target.iterdir()):
@@ -135,7 +138,11 @@ def stage_pages(target, previous_base_url):
         staged = target / source.relative_to(ROOT / "docs")
         staged.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, staged)
-    stage_forecasts(target / "data", ROOT / "configs/stock_radar_forecast_approvals.json", datetime.now(UTC))
+    now = datetime.now(UTC)
+    stage_forecasts(target / "data", ROOT / "configs/stock_radar_forecast_approvals.json", now)
+    # All callers, including an earlier reusable workflow checking out a newer
+    # data revision, must retain the official credit file in the site artifact.
+    stage_credit(target / "data", previous_base_url, credit_key, now.astimezone(ZoneInfo("Asia/Seoul")).date())
     stage_database(target / "data", target / "data", previous_base_url, require_current=True)
 
 
@@ -144,4 +151,4 @@ if __name__ == "__main__":
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--previous-base-url", required=True, help="Previously deployed data/ URL")
     args = parser.parse_args()
-    stage_pages(args.output_dir, args.previous_base_url)
+    stage_pages(args.output_dir, args.previous_base_url, credit_key=os.environ.pop("DATA_GO_KR_SERVICE_KEY", "").strip())
