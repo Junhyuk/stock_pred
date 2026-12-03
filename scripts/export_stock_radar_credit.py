@@ -110,6 +110,7 @@ def latest_from_api(key, today, fetch):
 
 
 def previous_observation(base_url, today, fetch):
+    all_missing = True
     for attempt in range(3):
         try:
             prior = fetch(f"{base_url.rstrip('/')}/{FILENAME}?check={time.time_ns()}", 2048)
@@ -117,12 +118,14 @@ def previous_observation(base_url, today, fetch):
                 raise ValueError("invalid previous feed")
             return None if prior["observation"] is None else validate(prior["observation"], today)
         except HTTPError as exc:
-            if exc.code == 404:
-                return None
+            if exc.code != 404:
+                all_missing = False
         except (OSError, HTTPException, ValueError, KeyError, TypeError):
-            pass
+            all_missing = False
         if attempt < 2:
             time.sleep(attempt + 1)
+    if all_missing:
+        return None
     raise RuntimeError("Unable to validate the previous public credit feed")
 
 

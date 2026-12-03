@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
-from scripts.export_stock_radar_credit import FILENAME, stage_credit
+from scripts.export_stock_radar_credit import FILENAME, previous_observation, stage_credit
 
 BASE = "https://example.invalid/data"
 TODAY = date(2026, 12, 3)
@@ -25,6 +25,9 @@ class CreditPublicationTests(unittest.TestCase):
         scratch = TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
+        sleep = patch("scripts.export_stock_radar_credit.time.sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
         self.rows = [entry("20261202", 20_000_123_456_789, 4_999_432_100_000), entry("20261201", 10, 12)]
         self.reference = entry("20260828", 26_386_088_993_063, 6_951_882_131_138)
         self.prior = None
@@ -76,8 +79,13 @@ class CreditPublicationTests(unittest.TestCase):
 
     def test_malformed_previous_feed_cannot_replace_good_deployment(self):
         self.prior = {"schema_version": 2, "observation": None}
-        with patch("scripts.export_stock_radar_credit.time.sleep"), self.assertRaises(RuntimeError):
+        with self.assertRaises(RuntimeError):
             self.stage()
+
+    def test_transient_cdn_404_does_not_erase_a_published_value(self):
+        known = self.stage()
+        with patch.object(self, "fetch", side_effect=[HTTPError(BASE, 404, "missing", {}, None), self.prior]):
+            self.assertEqual(previous_observation(BASE, TODAY, self.fetch), known)
 
     def test_site_stager_preserves_the_feed_when_called_by_an_older_workflow(self):
         from scripts.stage_market_indicator_pages import stage_pages
