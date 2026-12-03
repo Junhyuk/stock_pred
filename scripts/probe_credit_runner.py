@@ -109,23 +109,26 @@ def main() -> int:
 
     selected = credit.select_credit_rows(credit.reconcile_credit_sources(fsc, freesis)) if (fsc or freesis) else []
     latest = latest_by_market(selected)
-    status = "unavailable"
-    if "GLOBAL" in latest:
-        status = "nationwide_only"
-        if all(latest.get(market, {}).get("date") == latest["GLOBAL"]["date"] for market in ("KOSPI", "KOSDAQ")):
-            status = "complete"
-        elif all(market in latest for market in ("KOSPI", "KOSDAQ")):
-            status = "older_market_split"
-
     held = {}
-    for market in ("KOSPI", "KOSDAQ"):
-        prior = max(chart["markets"][market], key=lambda point: point["date"], default=None)
+    published = {"GLOBAL": [chart["latest_total"]], **chart["markets"]}
+    for market, points in published.items():
+        prior = max(points, key=lambda point: point["date"], default=None)
         observed = latest.get(market)
         if prior and (not observed or observed["date"] < prior["date"]):
             held[market] = {"date": prior["date"], "amount_krw": prior["balance_krw"]}
 
+    effective = {**latest, **held}
+    status = "unavailable"
+    if "GLOBAL" in latest:
+        status = "nationwide_only"
+        if all(market in latest for market in ("KOSPI", "KOSDAQ")):
+            status = "complete"
+            if any(effective[market]["date"] < effective["GLOBAL"]["date"] for market in ("KOSPI", "KOSDAQ")):
+                status = "older_market_split"
+
     result = {"os": os.getenv("RUNNER_OS", sys.platform), "status": status,
-              "latest_by_market": latest, "held_published_markets": held, "routes": reports, "completed_at": datetime.now(UTC).isoformat()}
+              "latest_by_market": latest, "held_published_markets": held,
+              "routes": reports, "completed_at": datetime.now(UTC).isoformat()}
     text = json.dumps(result, ensure_ascii=False, indent=2)
     print(text)
     if summary := os.getenv("GITHUB_STEP_SUMMARY"):
