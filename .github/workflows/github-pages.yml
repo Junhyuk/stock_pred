@@ -19,6 +19,8 @@ on:
       - scripts/export_market_indicator_catalog.py
       - scripts/export_market_indicator_sqlite.py
       - scripts/stage_market_indicator_pages.py
+      - scripts/export_stock_radar_forecasts.py
+      - configs/stock_radar_forecast_approvals.json
       - .github/workflows/github-pages.yml
 
 permissions:

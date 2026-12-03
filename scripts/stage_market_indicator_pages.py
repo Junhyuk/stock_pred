@@ -27,6 +27,8 @@ from scripts.export_market_indicator_sqlite import (
     verify_pair,
 )
 
+from scripts.export_stock_radar_forecasts import stage_forecasts
+
 
 def download(base_url, filename, destination, limit, request_id=None):
     url = f"{base_url.rstrip('/')}/{filename}"
@@ -133,6 +135,7 @@ def stage_pages(target, previous_base_url):
         staged = target / source.relative_to(ROOT / "docs")
         staged.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, staged)
+    stage_forecasts(target / "data", ROOT / "configs/stock_radar_forecast_approvals.json", datetime.now(UTC))
     stage_database(target / "data", target / "data", previous_base_url, require_current=True)
 
 

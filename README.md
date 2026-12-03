@@ -89,6 +89,12 @@ streamlit run app_streamlit.py --server.address 0.0.0.0 --server.port 8501
 - API docs: `http://localhost:8000/docs`
 - Streamlit dashboard: `http://localhost:8501`
 
+## 증시레이더 iOS 예측 피드
+
+Pages 배포 시 `data/stock-radar-forecasts-v1.json`을 생성한다. 이 피드는 KOSPI·KOSDAQ의 검토된 A/B/C 모델별 확률과 상대수익률만 발행한다. 거래일, 발행 시각, 목표 마감 시각을 함께 보내고 마감이 지난 결과와 보류된 모델은 제외한다. 신용잔고 시나리오는 iOS 기기에서 사용자의 가정으로 계산한다.
+
+`configs/stock_radar_forecast_approvals.json`은 모델별로 실제 결과 파일의 `sha256`과 비민감한 상업적 이용 근거 참조 `commercial_use_basis`를 기록한다. 모델 A는 일치하는 발행 영수증도 확인한다. 수집·모델 사용·파생 결과 제공 범위가 확인된 출력만 등록한다. 목록이 비었거나 파일이 바뀌면 해당 결과를 발행하지 않는다. 심사용 계약서나 비밀 정보는 공개 저장소에 올리지 않는다.
+
 ## Public PoC (GitHub Pages)
 
 GitHub Pages [기본 주소](https://junhyuk.github.io/stock_pred/)에서 [장후 예측 메인](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html)이 열립니다.
