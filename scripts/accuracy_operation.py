@@ -140,7 +140,7 @@ def main():
         return
     if args.phase == 'public-paths':
         if decision['allowed'] and mode != 'validate':
-            for path in state.public_payload_paths(ROOT / 'docs/data'):
+            for path in state.public_payload_paths(ROOT / 'docs/data', include_morning_receipt=mode == 'morning'):
                 print(path.relative_to(ROOT))
         return
     if not decision['allowed']:
@@ -344,6 +344,9 @@ def main():
                 review=json.loads(os.environ.get('BENCHMARK_REVIEW') or '{}'))
             result['morning_collectors'] = json.loads(os.environ['MORNING_COLLECTORS'])
             result['morning_source_checks'] = json.loads(os.environ['MORNING_SOURCE_CHECKS'])
+        if mode == 'morning':
+            from roboquant.index_forecast.morning_receipt import write_morning_receipt
+            write_morning_receipt(ROOT / 'docs/data', result)
         state.atomic_json(ROOT / 'docs/data/automation_status.json', result)
         emit(result)
 

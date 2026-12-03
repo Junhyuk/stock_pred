@@ -275,6 +275,15 @@ def test_same_target_uses_first_issued_rows_and_retries_missing_markets(tmp_path
         if i == 0:
             first_b, first_c = b["markets"][0], c["markets"]
             original = files
+            if partial:
+                # Simulate the deployed pre-upgrade format. When merged tomorrow,
+                # these existing rows must still identify their Saturday issuance.
+                for letter, raw in zip("bc", files, strict=True):
+                    legacy = json.loads(raw)
+                    for row in legacy["markets"]:
+                        for key in ("issued_at", "run_id", "publication_id"):
+                            row.pop(key)
+                    (output / f"model_{letter}_forecast.json").write_text(json.dumps(legacy))
         else:
             assert first_b in b["markets"] and c["markets"] == first_c
             if i == 1 and partial:

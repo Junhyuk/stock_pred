@@ -16,7 +16,8 @@ def test_receipt_requires_every_collector_even_if_forecasts_are_ready():
 
 
 def test_live_verification_proves_staged_files_are_served(tmp_path):
-    files = {'market-release.json': {'revision': 'f' * 40},
+    files = {'data/stock-radar-morning-v1.json': {'schema_version': 1, 'complete': False},
+             'market-release.json': {'revision': 'f' * 40},
              'data/market-indicators-v1.manifest.json': {'size_bytes': 3, 'sha256': 'dummy'},
              'data/market-indicator-catalog.json': {'series': []},
              'data/automation_status.json': {'mode': 'postclose'}}
@@ -66,8 +67,9 @@ def test_missing_sources_keep_the_old_observation_date(tmp_path):
 
 
 def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path):
+    import hashlib
     from datetime import datetime
-    from scripts.verify_live_market_release import CORE, FORECAST, KST
+    from scripts.verify_live_market_release import CORE, FORECAST, KST, MORNING_RECEIPT, MORNING_B
 
     day = datetime.now(KST).date().isoformat()
     for name in (*CORE, *FORECAST):
@@ -78,6 +80,10 @@ def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path):
     (tmp_path / CORE[2]).write_text(json.dumps({'sha256': 'tested-at-staging'}))
     source_names = ('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
                     'unofficial_numerics', 'market_history', 'cfd', 'sec')
+    archive = b'verified B snapshot'
+    (tmp_path / MORNING_B).write_bytes(archive)
+    (tmp_path / MORNING_RECEIPT).write_text(json.dumps({'schema_version': 1, 'complete': True, 'kst_date': day,
+        'payload_checksums': {'model_b_forecast.json': hashlib.sha256(archive).hexdigest()}}))
     status = {'mode': 'morning', 'kst_date': day, 'morning_models_complete': True,
               'morning_model_a_complete': True, 'morning_cpu_models': {'B': 'ready', 'C': 'not_triggered'},
               'morning_collectors': dict.fromkeys(source_names, 'success'),
@@ -87,6 +93,10 @@ def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path):
         (tmp_path / 'data/automation_status.json').write_text(json.dumps(status))
         return verify_live(tmp_path, lambda name, _: (tmp_path / name).read_bytes(), phase='forecast', scheduled=True)
     assert verify()['C'] == 'not_triggered'
+    (tmp_path / MORNING_B).write_bytes(b'changed B')
+    with pytest.raises(ValueError, match='Android morning B checksum mismatch'):
+        verify()
+    (tmp_path / MORNING_B).write_bytes(archive)
     status['morning_source_checks']['cfd'] = 'retained'
     assert verify()['reported_sources_verified'] is False
     status['morning_collectors']['cfd'] = 'failure'

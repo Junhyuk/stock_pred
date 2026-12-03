@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -17,6 +18,8 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from roboquant.research_publication import collectors_complete, source_checks_complete
 
+MORNING_RECEIPT = 'data/stock-radar-morning-v1.json'
+MORNING_B = 'data/stock-radar-morning-model-b-v1.json'
 CORE = ('market-release.json', 'data/market-indicator-catalog.json',
         'data/market-indicators-v1.manifest.json', 'data/market-indicators-v1.sqlite')
 FORECAST = ('data/reliable_index_forecast.json', 'data/reliable_publication.json',
@@ -26,7 +29,15 @@ KST = ZoneInfo('Asia/Seoul')
 
 
 def verify_live(site, read, *, phase, scheduled=False):
-    names = list(CORE)
+    names = [*CORE, MORNING_RECEIPT]
+    receipt = json.loads((site / MORNING_RECEIPT).read_bytes())
+    if receipt.get('schema_version') != 1 or type(receipt.get('complete')) is not bool:
+        raise ValueError('Invalid Android morning receipt')
+    if receipt['complete']:
+        archived = (site / MORNING_B).read_bytes()
+        if hashlib.sha256(archived).hexdigest() != receipt['payload_checksums'].get('model_b_forecast.json'):
+            raise ValueError('Android morning B checksum mismatch')
+        names.append(MORNING_B)
     status = json.loads((site / 'data/automation_status.json').read_bytes())
     morning = phase == 'forecast' and status.get('mode') == 'morning'
     if phase == 'forecast':
@@ -49,7 +60,8 @@ def verify_live(site, read, *, phase, scheduled=False):
             raise ValueError(f'Benchmark evaluation step did not complete for {today}')
         if not collectors_complete(status.get('morning_collectors')):
             raise ValueError(f'Incomplete morning collection steps for {today}')
-        if not morning or status.get('kst_date') != today or status.get('morning_models_complete') is not True:
+        if (not morning or status.get('kst_date') != today or status.get('morning_models_complete') is not True
+                or receipt['complete'] is not True or receipt.get('kst_date') != today):
             raise ValueError(f'Incomplete scheduled morning evaluation for {today}')
     if morning:
         result.update(kst_date=status['kst_date'], A=status.get('morning_model_a_complete'),

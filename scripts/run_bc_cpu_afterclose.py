@@ -253,8 +253,15 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
             c["trigger_checked_at"] = completed.isoformat()
         for rows, previous in ((b_rows, previous_b), (c_rows, previous_c)):
             for row in rows:
-                if not row.get("carried_forward") and row not in previous:
+                if row.get("carried_forward"):
+                    continue
+                if row not in previous:
                     row.update(issued_at=completed.isoformat(), run_id=run_id, publication_id=prepared["manifest_hash"])
+                elif row.get("prediction_cutoff") == old_b["prediction_cutoff"]:
+                    # A legacy row from the original wrapper predates per-market issue identities.
+                    row.setdefault("issued_at", old_b["generated_at"])
+                    row.setdefault("run_id", old_b.get("run_id"))
+                    row.setdefault("publication_id", old_b["publication_id"])
     if not valid_pair(b, c):
         raise ValueError("invalid CPU forecast publication pair")
     state.atomic_json(b_path, b, indent=2)

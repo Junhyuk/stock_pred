@@ -591,7 +591,7 @@ jobs:
           jq '{as_of,status,manager_checks}' "$work/overseas-institutional-holdings.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate scheduled morning clocks and two-stage publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
-        run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py tests/test_morning_recovery.py tests/test_live_market_release.py tests/test_credit_refresh.py
+        run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py tests/test_morning_recovery.py tests/test_live_market_release.py tests/test_credit_refresh.py tests/test_stock_radar_morning_receipt.py
       - name: Validate without publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: |

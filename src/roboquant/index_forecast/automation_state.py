@@ -20,7 +20,8 @@ MORNING_CRONS = {'30 22 * * *'}
 MORNING_OFFSET = timedelta(hours=7, minutes=30)
 FROZEN_FORECAST_MODES = {'postclose', 'morning'}
 ROOT = Path(__file__).resolve().parents[3]
-PUBLIC_NAMES = frozenset({'automation_status.json', 'reliable_index_forecast.json',
+MORNING_PUBLIC_NAMES = frozenset({'stock-radar-morning-v1.json', 'stock-radar-morning-model-b-v1.json'})
+PUBLIC_NAMES = MORNING_PUBLIC_NAMES | frozenset({'automation_status.json', 'reliable_index_forecast.json',
     'market_indicators_status.json', 'margin_credit_chart.json', 'derivative-sector-statistics.json',
     'reliable_validation_report.json', 'reliable_model_card.json', 'reliable_publication.json',
     'economic_calendar.json', 'economic_history.json', 'economic_collection_status.json',
@@ -413,7 +414,7 @@ def _contains_rows(value):
     return isinstance(value, list) and any(_contains_rows(item) for item in value)
 
 
-def public_payload_paths(directory):
+def public_payload_paths(directory, *, include_morning_receipt=True):
     directory = Path(directory)
     result = []
     for root in (directory, directory / 'us'):
@@ -426,7 +427,7 @@ def public_payload_paths(directory):
         # A failed/stale atomic publication cannot ride along with separately
         # verified quotes or the independently successful other market.
         verified = bool(verified_latest(root)) if any((root / name).is_file() for name in compact) else False
-        result.extend(path for name in sorted(PUBLIC_NAMES) if (path := root / name).is_file()
+        result.extend(path for name in sorted(PUBLIC_NAMES - MORNING_PUBLIC_NAMES) if (path := root / name).is_file()
                       and (name not in compact or verified))
         for path in sorted([*(root / 'fit_models').glob('*/*.json'), *(root / 'fit_models_postclose').glob('*/*.json')]):
             payload = json.loads(path.read_text())
@@ -435,6 +436,9 @@ def public_payload_paths(directory):
                 or payload.get('artifact_hash') != _hash({k: v for k, v in payload.items() if k != 'artifact_hash'})):
                 raise ValueError(f'invalid public model artifact: {path}')
             result.append(path)
+    if include_morning_receipt:
+        from roboquant.index_forecast.morning_receipt import morning_receipt_paths
+        result.extend(morning_receipt_paths(directory))
     constituents = directory / 'index_constituents.json'
     if constituents.is_file():
         from roboquant.index_forecast.index_constituents import valid_payload
