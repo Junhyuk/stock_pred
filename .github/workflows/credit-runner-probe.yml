@@ -1,0 +1,30 @@
+name: Hosted FreeSIS credit probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  credit:
+    name: FreeSIS credit on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read and validate the official market table
+        id: table
+        run: python scripts/probe_credit_runner.py
+      - name: Check national summary after table failure
+        if: failure() && steps.table.outcome == 'failure'
+        run: python scripts/probe_credit_runner.py --summary-only
