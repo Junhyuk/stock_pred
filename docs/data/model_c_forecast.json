@@ -1,27 +1,72 @@
 {
   "architecture": "전체 거래일 급변 3분류",
-  "asof_date": "2026-12-01",
+  "asof_date": "2026-12-03",
   "fit_device": "cpu",
-  "generated_at": "2026-12-01T22:43:27.741235+00:00",
+  "generated_at": "2026-12-03T09:44:23.427883+00:00",
   "historical_input_mode": "reconstructed",
   "inference_device": "cpu",
-  "issue_stage": "premarket",
-  "markets": [],
+  "issue_stage": "postclose",
+  "markets": [
+    {
+      "asof_date": "2026-12-03",
+      "close": 5518.27,
+      "expected_index": 5534.238840007745,
+      "expected_return": 0.0028938127361916094,
+      "interval": {
+        "high": 5704.177767992875,
+        "level": 0.8,
+        "low": 5324.0318034539605
+      },
+      "market": "KOSPI",
+      "method": "hist_gradient",
+      "p_down": 0.13596563577900983,
+      "p_extreme": 0.2571936671102409,
+      "p_normal": 0.7428063328897592,
+      "p_up": 0.12122803133123106,
+      "p_up_given_extreme": 0.47134920814076303,
+      "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
+      "target_date": "2026-12-04",
+      "trained_through": "2026-12-03",
+      "variant": "히스토그램 그래디언트 부스팅"
+    },
+    {
+      "asof_date": "2026-12-03",
+      "close": 756.13,
+      "expected_index": 755.3190521642427,
+      "expected_return": -0.0010724978981883702,
+      "interval": {
+        "high": 775.1440998859869,
+        "level": 0.8,
+        "low": 733.3401246515657
+      },
+      "market": "KOSDAQ",
+      "method": "regime_prior",
+      "p_down": 0.10158795593142202,
+      "p_extreme": 0.17721454534703618,
+      "p_normal": 0.8227854546529638,
+      "p_up": 0.07562658941561416,
+      "p_up_given_extreme": 0.4267515923566879,
+      "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
+      "target_date": "2026-12-04",
+      "trained_through": "2026-12-03",
+      "variant": "변동성 구간별 과거 빈도"
+    }
+  ],
   "model_name": "모델 C",
-  "prediction_cutoff": "2026-12-01T22:43:04.528955+00:00",
+  "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
   "probability_mode": "three_way",
   "production_weight": 0.0,
-  "publication_id": "f30d259aeff7a90ae10f8a9273a26affd743b5bb7c1a97160eb8ffda258073dc",
-  "run_date": "2026-12-02",
-  "run_id": "46761743922",
+  "publication_id": "f4deff0841d06389712b61949b55cc07fc851d57678c6e0e5c66b8e1529cae59",
+  "run_date": "2026-12-03",
+  "run_id": "47078263048",
   "schema_version": "model_c_forecast_v1",
-  "status": "not_triggered",
-  "target_close_at": "2026-12-02T06:30:00+00:00",
-  "target_date": "2026-12-02",
+  "status": "ready",
+  "target_close_at": "2026-12-04T06:30:00+00:00",
+  "target_date": "2026-12-04",
   "threshold": 0.03,
   "trigger": "github_actions_cpu",
   "trigger_returns": {
-    "KOSDAQ": -0.006557599619849298,
-    "KOSPI": 0.012144787471007456
+    "KOSDAQ": 0.032682327232996446,
+    "KOSPI": 0.03167216939684344
   }
 }

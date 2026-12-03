@@ -1,57 +1,57 @@
 {
-  "architecture": "국내 종가와 미국 시장 수익률 · Ridge",
-  "asof_date": "2026-12-01",
+  "architecture": "장후 종가 유지 · 방향 과거 빈도",
+  "asof_date": "2026-12-03",
   "fit_device": "cpu",
-  "generated_at": "2026-12-01T22:43:27.741235+00:00",
+  "generated_at": "2026-12-03T09:44:23.427883+00:00",
   "historical_input_mode": "reconstructed",
   "inference_device": "cpu",
-  "issue_stage": "premarket",
+  "issue_stage": "postclose",
   "markets": [
     {
-      "asof_date": "2026-12-01",
-      "close": 5284.58,
-      "expected_index": 5356.369355886879,
-      "expected_return": 0.013584685232673184,
+      "asof_date": "2026-12-03",
+      "close": 5518.27,
+      "expected_index": 5518.27,
+      "expected_return": 0.0,
       "interval": {
-        "high": 5611.3579302874805,
+        "high": 5780.49033667959,
         "level": 0.8,
-        "low": 5101.380781486279
+        "low": 5256.049663320411
       },
       "market": "KOSPI",
-      "p_down": 0.18938984326649178,
-      "p_up": 0.8106101567335082,
-      "prediction_cutoff": "2026-12-01T22:43:04.528955+00:00",
-      "target_date": "2026-12-02",
-      "trained_through": "2026-12-01",
-      "variant": "국내 종가와 미국 시장 수익률 · Ridge"
+      "p_down": 0.44580233793836344,
+      "p_up": 0.5541976620616366,
+      "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
+      "target_date": "2026-12-04",
+      "trained_through": "2026-12-03",
+      "variant": "장후 검증 기준선 · 종가 유지"
     },
     {
-      "asof_date": "2026-12-01",
-      "close": 731.72,
-      "expected_index": 740.577454348297,
-      "expected_return": 0.012104977789724268,
+      "asof_date": "2026-12-03",
+      "close": 756.13,
+      "expected_index": 756.13,
+      "expected_return": 0.0,
       "interval": {
-        "high": 777.0768565015311,
+        "high": 794.933064898501,
         "level": 0.8,
-        "low": 704.0780521950629
+        "low": 717.326935101499
       },
       "market": "KOSDAQ",
-      "p_down": 0.3351565909447013,
-      "p_up": 0.6648434090552987,
-      "prediction_cutoff": "2026-12-01T22:43:04.528955+00:00",
-      "target_date": "2026-12-02",
-      "trained_through": "2026-12-01",
-      "variant": "국내 종가와 미국 시장 수익률 · Ridge"
+      "p_down": 0.4553666312433581,
+      "p_up": 0.5446333687566419,
+      "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
+      "target_date": "2026-12-04",
+      "trained_through": "2026-12-03",
+      "variant": "장후 검증 기준선 · 종가 유지"
     }
   ],
   "model_name": "모델 B",
-  "prediction_cutoff": "2026-12-01T22:43:04.528955+00:00",
+  "prediction_cutoff": "2026-12-03T09:44:09.485869+00:00",
   "production_weight": 0.0,
-  "publication_id": "f30d259aeff7a90ae10f8a9273a26affd743b5bb7c1a97160eb8ffda258073dc",
-  "run_date": "2026-12-02",
-  "run_id": "46761743922",
+  "publication_id": "f4deff0841d06389712b61949b55cc07fc851d57678c6e0e5c66b8e1529cae59",
+  "run_date": "2026-12-03",
+  "run_id": "47078263048",
   "schema_version": "model_b_forecast_v1",
-  "target_close_at": "2026-12-02T06:30:00+00:00",
-  "target_date": "2026-12-02",
+  "target_close_at": "2026-12-04T06:30:00+00:00",
+  "target_date": "2026-12-04",
   "trigger": "github_actions_cpu"
 }
