@@ -95,6 +95,14 @@ Pages 배포 시 `data/stock-radar-forecasts-v1.json`을 생성한다. 이 피�
 
 `configs/stock_radar_forecast_approvals.json`은 모델별로 실제 결과 파일의 `sha256`과 비민감한 상업적 이용 근거 참조 `commercial_use_basis`를 기록한다. 모델 A는 일치하는 발행 영수증도 확인한다. 수집·모델 사용·파생 결과 제공 범위가 확인된 출력만 등록한다. 목록이 비었거나 파일이 바뀌면 해당 결과를 발행하지 않는다. 심사용 계약서나 비밀 정보는 공개 저장소에 올리지 않는다.
 
+## 증시레이더 iOS 신용융자 잔고
+
+Pages 배포 시 [신용융자 잔고 피드](https://junhyuk.github.io/stock_pred/data/stock-radar-credit-v1.json)에 최신 기준일 한 건을 발행한다. 원천은 [금융위원회 금융투자협회종합통계정보](https://www.data.go.kr/data/15094809/openapi.do)의 `getGrantingOfCreditBalanceInfo`다. `basDt`는 기준일이며 `crdTrFingWhl`, `crdTrFingScrs`, `crdTrFingKosdaq`는 각각 전체·유가증권시장·코스닥시장 신용거래융자 잔고다.
+
+`scripts/export_stock_radar_credit.py`는 원 단위 금액을 발행하기 전에 2026-08-28 기준 API 응답을 활용가이드 예시와 대조한다. 해당 예시의 시장별 금액은 같은 날 금융투자협회가 백만원 단위로 발표한 금액과 백만원 이내에서 일치한다. 최근 30일의 공식 응답에서 최신 날짜를 선택하고 전체와 시장별 합계도 확인한다. 검증 실패 시 기존 관측값과 기준일을 유지하며, 최초 발행 전에는 `observation: null`을 제공한다. 웹 수집 자료나 시나리오 계산값은 이 피드에 들어가지 않는다.
+
+Actions 저장소 시크릿 `DATA_GO_KR_SERVICE_KEY`에 공공데이터포털 서비스 키를 등록하고 Deploy GitHub Pages를 실행하면 갱신할 수 있다. 인증키는 서버에서만 사용한다.
+
 ## Public PoC (GitHub Pages)
 
 GitHub Pages [기본 주소](https://junhyuk.github.io/stock_pred/)에서 [장후 예측 메인](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html)이 열립니다.

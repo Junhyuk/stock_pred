@@ -90,6 +90,8 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/github-pages.yml
+    secrets:
+      DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
     with:
       revision: ${{ needs.credit.outputs.revision }}
       phase: credit
