@@ -100,10 +100,9 @@ async function run(payload, now = '2026-11-26T06:29:59Z', fail = false) {
     'model-c-status': {textContent: ''},
     'model-c-cards': {items: [], replaceChildren() { this.items = []; }, appendChild(item) { this.items.push(item); }}
   };
-  vm.runInNewContext(code, {
-    Date: Clock, Intl, setTimeout() {}, targetEnded: context => Date.parse(context.target_close_at) <= ms,
+  vm.runInNewContext(code + '\nmodelCView.show(payload);', {
+    Date: Clock, Intl, payload: fail ? null : payload, targetEnded: context => Date.parse(context.target_close_at) <= ms,
     document: {getElementById: id => nodes[id], createElement: () => ({}), addEventListener() {}},
-    fetch: async () => { if (fail) throw Error(); return {ok: true, json: async () => payload}; }
   });
   await new Promise(resolve => setImmediate(resolve));
   return {nodes};

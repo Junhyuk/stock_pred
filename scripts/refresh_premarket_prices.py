@@ -666,8 +666,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sqlite", default="data/processed/index_forecast.sqlite")
     parser.add_argument("--output-dir", default="data/processed")
     parser.add_argument("--start", default=HISTORY_START)
+    parser.add_argument("--include-morning-etfs", action="store_true", help="also collect EWY and KORU")
     args = parser.parse_args(argv)
-    result = refresh_premarket_prices(sqlite_path=args.sqlite, output_dir=args.output_dir, start=args.start)
+    result = refresh_premarket_prices(sqlite_path=args.sqlite, output_dir=args.output_dir, start=args.start,
+                                      include_morning_etfs=args.include_morning_etfs)
     print(json.dumps({"sqlite": result["sqlite"], "us_csv": result["us_csv"]}, ensure_ascii=False))
     return 0
 

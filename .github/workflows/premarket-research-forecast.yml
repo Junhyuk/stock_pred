@@ -2,16 +2,15 @@ name: Morning research forecast
 
 on:
   schedule:
-    # Monday–Saturday in Seoul. Both triggers check the same publication receipt.
+    # Monday–Saturday at 07:30 in Seoul. Manual morning retries check the same receipt.
     - cron: "30 22 * * 0-5"
-    - cron: "5 23 * * 0-5"
   workflow_dispatch:
     inputs:
       mode:
         description: Actual-clock operation; validate never publishes a forecast
         type: choice
         default: validate
-        options: [validate, morning, postclose, daily, prepare, predict, latest]
+        options: [validate, morning, preview, postclose, daily, prepare, predict, latest]
       indicators_only:
         description: Run only the market indicator checks in validate mode
         type: boolean
@@ -24,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: premarket-research-forecast
+  group: ${{ inputs.mode == 'preview' && 'bc-preview' || 'premarket-research-forecast' }}
   cancel-in-progress: false
 
 jobs:
@@ -55,7 +54,7 @@ jobs:
       - name: Check morning publication
         id: recovery
         env:
-          MORNING_TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || github.event.schedule == '5 23 * * 0-5' && 'backup' || 'primary' }}
+          MORNING_TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/morning_recovery.py
       - name: Setup Python
@@ -165,7 +164,7 @@ jobs:
   forecast:
     needs: market_data
     if: >-
-      !cancelled() && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
+      !cancelled() && inputs.mode != 'preview' && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
       && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 4 || inputs.mode == 'validate' && 10 || 25 }}
@@ -486,7 +485,7 @@ jobs:
         run: python -m pytest -q tests/test_cfd_research.py tests/test_cfd_daily_refresh.py tests/test_frees_is_cfd.py
       - name: Validate scheduled morning clocks and two-stage publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
-        run: python -m pytest -q tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py
+        run: python -m pytest -q tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py
       - name: Validate without publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: |
@@ -606,3 +605,94 @@ jobs:
     with:
       revision: ${{ needs.forecast.outputs.revision || needs.market_data.outputs.recovery_revision }}
       phase: forecast
+
+  preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.publish.outputs.revision }}
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install CPU preview dependencies
+        run: python -m pip install -e '.[forecast]' 'scikit-learn==1.9.1'
+      - name: Restore encrypted market history
+        uses: actions/cache/restore@v4
+        timeout-minutes: 2
+        with:
+          path: .forecast-cache/state.enc
+          key: accuracy-private-v1-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: accuracy-private-v1-
+      - name: Open a private copy for preview
+        env:
+          FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
+        run: |
+          python - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from roboquant.index_forecast.automation_state import open_private_cache
+          private = Path(os.environ["RUNNER_TEMP"], "bc-preview", "private")
+          private.mkdir(parents=True)
+          cache = Path(".forecast-cache/state.enc")
+          if cache.is_file():
+              open_private_cache(cache, private, key=os.environ["FORECAST_CACHE_KEY"])
+          PYTHON
+      - name: Refresh completed Korean closes and US inputs with actual receipt times
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/bc-preview"
+          db="$work/private/index_forecast.sqlite"
+          python scripts/collect_market_closes.py --db "$db" --output "$work/market_closes.json" --now "$(date -u +%FT%TZ)"
+          python scripts/refresh_premarket_prices.py --sqlite "$db" --output-dir "$work/private" --include-morning-etfs > "$work/prices.json"
+      - name: Calculate B and conditional C preview on CPU
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/bc-preview"
+          us_csv=$(jq -er '.us_csv' "$work/prices.json")
+          python scripts/run_bc_preview.py --sqlite "$work/private/index_forecast.sqlite" --us-csv "$us_csv" \
+            --market-closes "$work/market_closes.json" --market-closes-receipt "$work/market_closes_publication.json" \
+            --output "$work/bc-preview.json"
+      - name: Publish only this run's preview
+        id: publish
+        env:
+          REVIEWED_MARKET_BASE: "true"
+        run: |
+          set -euo pipefail
+          install -m 644 "$RUNNER_TEMP/bc-preview/bc-preview.json" docs/data/bc-preview.json
+          git add -- docs/data/bc-preview.json
+          if ! git diff --cached --quiet; then
+            test "$(git diff --cached --name-only)" = docs/data/bc-preview.json
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Publish manual B/C index forecast preview.'
+            bash scripts/push_forecast_commit.sh
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy_preview:
+    needs: preview
+    if: needs.preview.outputs.revision != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/github-pages.yml
+    with:
+      revision: ${{ needs.preview.outputs.revision }}
+      phase: preview

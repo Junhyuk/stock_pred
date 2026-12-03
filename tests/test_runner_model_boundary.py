@@ -30,9 +30,8 @@ LOCAL_ONLY_SCRIPTS = (
 )
 # Model A: the after-close research forecast of the Korea and US indices.
 MODEL_A_SCRIPTS = ("run_reliable_index_forecast.py", "run_us_index_forecast.py")
-# The one other automatic forecast on the runner, a research shadow with its own forward
-# ledger (configs/probability_shadow.yaml). Disable it by removing the schedule and this entry.
-OTHER_AUTOMATIC_FORECASTS = {"run_probability_research.py": {"premarket-us-shadow.yml"}}
+# The manual research shadow has its own forward ledger (configs/probability_shadow.yaml).
+MANUAL_SHADOW_SCRIPTS = {"run_probability_research.py": {"premarket-us-shadow.yml"}}
 
 
 def test_no_workflow_runs_a_local_gpu_model():
@@ -50,8 +49,8 @@ def test_model_a_is_forecast_by_the_after_close_workflow_only():
             assert not any(script in text for script in MODEL_A_SCRIPTS), name
 
 
-def test_other_automatic_forecasts_on_the_runner_are_exactly_the_listed_ones():
-    for script, allowed in OTHER_AUTOMATIC_FORECASTS.items():
+def test_manual_shadow_runs_only_in_its_own_workflow():
+    for script, allowed in MANUAL_SHADOW_SCRIPTS.items():
         assert {name for name, text in WORKFLOWS.items() if script in text} == allowed
 
 
@@ -133,4 +132,4 @@ def test_cpu_bc_uses_existing_daily_snapshot_and_bounded_step():
     assert "steps.prices.outputs.prepared_manifest" in cpu["run"]
     assert '--operation-mode "${{ steps.operation.outputs.mode }}"' in cpu["run"]
     assert steps.index(cpu) < next(i for i, step in enumerate(steps) if step.get("id") == "publish")
-    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}, {"cron": "5 23 * * 0-5"}]
+    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}]

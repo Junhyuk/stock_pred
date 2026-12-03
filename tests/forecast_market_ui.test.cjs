@@ -16,6 +16,89 @@ const server = http.createServer((req, res) => {
   });
 });
 
+async function checkPreview(browser, base, modelC) {
+  const now = new Date('2026-11-29T22:05:00Z');
+  const generated = '2026-11-29T21:15:00Z';
+  const cutoff = '2026-11-29T21:00:00Z';
+  const c = { ...modelC, issue_stage: 'preview', trigger_returns: { KOSPI: .03, KOSDAQ: -.02 },
+    generated_at: generated, prediction_cutoff: cutoff,
+    markets: modelC.markets.map(row => ({...row, prediction_cutoff: cutoff,
+      expected_index: row.close * 1.01, expected_return: .01,
+      interval: {level: .8, low: row.close * .95, high: row.close * 1.05}})) };
+  const b = { ...c, schema_version: 'model_b_forecast_v1',
+    markets: c.markets.map(row => ({...row, p_up: .6, p_down: .4})) };
+  const preview = { schema_version: 'bc_preview_v1', asof_date: b.asof_date, target_date: b.target_date,
+    us_session_date: '2026-11-27', generated_at: generated, prediction_cutoff: cutoff, model_b: b, model_c: c };
+  const regularB = { ...b, issue_stage: 'postclose' };
+  const regularC = { ...c, issue_stage: 'postclose' };
+  const quiet = { ...c, status: 'not_triggered', markets: [], trigger_returns: { KOSPI: .01, KOSDAQ: -.02 } };
+  let envelope = preview, officialB = regularB, officialC = regularC;
+  async function openPage(width) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.clock.install({ time: now });
+    await page.route('**/data/bc-preview.json', route => route.fulfill({ json: envelope }));
+    await page.route('**/data/model_b_forecast.json', route => route.fulfill({ json: officialB }));
+    await page.route('**/data/model_c_forecast.json', route => route.fulfill({ json: officialC }));
+    return page;
+  }
+  for (const width of [360, 1440]) {
+    officialB = regularB;
+    officialC = regularC;
+    const page = await openPage(width);
+    await page.goto(base, { waitUntil: 'networkidle' });
+    for (const id of ['b', 'c']) {
+      const section = page.locator('#model-' + id);
+      const text = await section.innerText();
+      assert.match(text, /시험 예측/);
+      assert.match(text, /실제 생성 2026-11-30 06:15 KST/);
+      assert.match(text, /입력 마감 2026-11-30 06:00 KST/);
+      assert.match(text, /한국 종가 2026-11-27/);
+      if (id === 'b') assert.match(text, /미국 종가 2026-11-27/);
+      assert.match(text, /대상 거래일 2026-11-30/);
+      assert.equal(await section.locator('article').count(), 2);
+      assert.match(text, /예상 종가/);
+    }
+    assert.match(await page.locator('#model-c-cards').innerText(), /3% 이상 상승/);
+    assert.match(await page.locator('#model-c-cards').innerText(), /10.00%/);
+    assert.match(await page.locator('#manual-model-b-cards').innerText(), /60.00%/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    officialB = { ...b, issue_stage: 'premarket',
+      markets: b.markets.map(row => ({...row, expected_index: 3456.78})) };
+    officialC = { ...quiet, issue_stage: 'premarket' };
+    await page.clock.fastForward(6 * 60000);
+    await page.locator('#model-b-status').filter({ hasText: '장전 예측' }).waitFor({timeout: 5000});
+    assert.match(await page.locator('#manual-model-b-cards').innerText(), /3,456.78/);
+    assert.equal(await page.locator('#model-c').isVisible(), false);
+    officialC = {...officialC, status: 'not_ready'};
+    await page.reload({waitUntil: 'networkidle'});
+    assert.doesNotMatch(await page.locator('#model-b').innerText(), /시험 예측/);
+    await page.close();
+  }
+  officialB = regularB;
+  officialC = regularC;
+  const page = await openPage(360);
+  for (envelope of [
+    {...preview, schema_version: 'old'},
+    {...preview, model_b: {...b, markets: b.markets.slice(0, 1)}},
+    {...preview, model_c: {...c, markets: c.markets.slice(0, 1)}},
+    {...preview, model_c: {...c, target_date: '2026-12-01'}},
+    {...preview, model_b: {...b, markets: b.markets.map(row => ({...row, p_up: 1.5}))}},
+  ]) {
+    await page.goto(base, {waitUntil: 'networkidle'});
+    for (const id of ['b', 'c']) {
+      assert.match(await page.locator('#model-' + id + '-status').innerText(), /장후 예측/);
+    }
+  }
+  envelope = {...preview, model_c: quiet};
+  await page.goto(base, {waitUntil: 'networkidle'});
+  assert.match(await page.locator('#model-b-status').innerText(), /시험 예측/);
+  assert.equal(await page.locator('#model-c').isVisible(), false);
+  await page.clock.fastForward(new Date(b.target_close_at) - now);
+  await page.locator('#model-b-status').filter({hasText: '장후 예측'}).waitFor({timeout: 5000});
+  assert.equal(await page.locator('#model-c').isVisible(), true);
+  await page.close();
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -34,9 +117,11 @@ async function main() {
           p_up: 0.2, p_normal: 0.6, p_down: 0.2 },
       ],
     };
+    await checkPreview(browser, base, modelC);
     for (const width of [360, 1440]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       page.setDefaultTimeout(5000);
+      await page.route('**/data/bc-preview.json', route => route.fulfill({status: 404}));
       await page.route('**/data/model_c_forecast.json', route => route.fulfill({ json: {
         ...modelC, trigger_returns: { KOSPI: 0.03, KOSDAQ: -0.029 },
       } }));
@@ -92,6 +177,7 @@ async function main() {
       await page.close();
     }
     const gated = await browser.newPage();
+    await gated.route('**/data/bc-preview.json', route => route.fulfill({status: 404}));
     await gated.route('**/data/model_c_forecast.json', route => route.fulfill({ json: {
       ...modelC, trigger_returns: { KOSPI: 0.029, KOSDAQ: -0.029 },
     } }));

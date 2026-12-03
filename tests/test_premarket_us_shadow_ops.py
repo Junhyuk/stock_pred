@@ -186,7 +186,7 @@ def test_workflow_commits_only_in_live_mode_with_identity_and_ledger_guard():
     workflow = yaml.safe_load((ROOT / ".github/workflows/premarket-us-shadow.yml").read_text())
     job = workflow["jobs"]["shadow"]
     assert workflow["permissions"] == {"contents": "read"} and job["permissions"] == {"contents": "write"}
-    assert [c["cron"] for c in workflow[True]["schedule"]] == ["35 22 * * 0-4", "50 22 * * 0-4"]
+    assert set(workflow[True]) == {"workflow_dispatch"}
     steps = {s["name"]: s for s in job["steps"]}
     commit = steps["Commit the forward-cohort ledger"]
     assert "env.MODE == 'live'" in commit["if"]

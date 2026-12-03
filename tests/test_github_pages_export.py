@@ -46,6 +46,8 @@ DOCS_PUBLISH_SPEC.loader.exec_module(docs_publisher)
 def test_manual_bc_publication_survives_export_and_stays_out_of_runner_publish(tmp_path):
     docs = ROOT / "docs"
     files = (
+        "assets/bc-forecast-view.js",
+        "data/bc-preview.json",
         "assets/model-b.js",
         "assets/model-c.js",
         "data/model_b_forecast.json",
@@ -56,6 +58,7 @@ def test_manual_bc_publication_survives_export_and_stays_out_of_runner_publish(t
     # with explicitly local forecasts, regardless of the latest scheduled run.
     site = tmp_path / "site"
     (site / "data").mkdir(parents=True)
+    (site / "data/bc-preview.json").write_text('{"schema_version":"bc_preview_v1"}', encoding="utf-8")
     for name in ("data/model_b_forecast.json", "data/model_c_forecast.json"):
         payload = json.loads((docs / name).read_bytes())
         payload["trigger"] = "local_cpu"

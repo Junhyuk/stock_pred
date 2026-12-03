@@ -15,8 +15,8 @@ def workflow():
 
 def test_indicators_share_existing_morning_clock_and_private_cache_window():
     config = workflow()
-    assert config["on"]["schedule"] == [{"cron": "30 22 * * 0-5"}, {"cron": "5 23 * * 0-5"}]
-    assert set(config["jobs"]) == {"market_data", "forecast", "deploy_market", "deploy"}
+    assert config["on"]["schedule"] == [{"cron": "30 22 * * 0-5"}]
+    assert set(config["jobs"]) == {"market_data", "forecast", "deploy_market", "deploy", "preview", "deploy_preview"}
     assert config["concurrency"]["cancel-in-progress"] == "false"
     steps = config["jobs"]["market_data"]["steps"]
     names = [step["name"] for step in steps]

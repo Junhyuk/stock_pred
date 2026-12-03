@@ -9,8 +9,7 @@ is 0. The Pages card is unchanged.
   `42f0d118cf6afa078a3b3150d5bb8f6d3e1d8a0eef50b5220856cfbc2ff89daf`. The authoritative hash time is
   recorded in `preregistration.sha256`. The frozen spec hash lives in
   `configs/probability_shadow.yaml`. A mismatch blocks the run.
-- **Schedule:** `.github/workflows/premarket-us-shadow.yml` runs on weekdays at 07:35 KST,
-  with a 07:50 KST fallback.
+- **Manual execution** uses `.github/workflows/premarket-us-shadow.yml`. Start a live forward check before its 08:00 KST input cutoff on a trading day.
   1. Collect the Yahoo KOSPI/KOSDAQ closes and the S&P 500/Nasdaq/SOX/VIX closes.
   2. Wait for 08:00 KST.
   3. Issue the forecast before the XKRX open.

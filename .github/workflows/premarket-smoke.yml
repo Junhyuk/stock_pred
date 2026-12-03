@@ -65,6 +65,7 @@ jobs:
           python -m pytest -q \
             tests/test_bc_cpu.py \
             tests/test_bc_cpu_afterclose.py \
+            tests/test_bc_preview.py \
             tests/test_bc_morning.py \
             tests/test_bc_morning_acquisition.py \
             tests/test_morning_model_a_clock.py \

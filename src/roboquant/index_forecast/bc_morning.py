@@ -60,14 +60,15 @@ def _bar_version(rows, *, cutoff, historical):
         )
     ]
     if not eligible:
-        return np.nan
+        return None
     identity = max(row[:3] for row in eligible)
     prices = {row[3] for row in eligible if row[:3] == identity}
-    return float(prices.pop()) if len(prices) == 1 else np.nan
+    return (*identity, float(prices.pop())) if len(prices) == 1 else None
 
 
 def us_return_features(
-    observations: pd.DataFrame, cutoffs: pd.DatetimeIndex, symbols: Sequence[str]
+    observations: pd.DataFrame, cutoffs: pd.DatetimeIndex, symbols: Sequence[str],
+    *, live_bars: dict | None = None,
 ) -> NDArray:
     """Return scheduled last/previous US-session moves at each KRX cutoff.
 
@@ -135,12 +136,20 @@ def us_return_features(
                 )
                 for k in (position, position - 1)
             )
-            if np.isfinite(current) and np.isfinite(previous):
-                change = current / previous
+            if current is not None and previous is not None:
+                change = current[3] / previous[3]
                 # Multi-fold jumps are inconsistent with the split-continuous KORU data
                 # used by this recipe. Its collector also verifies reported split events.
                 if symbol != "KORU" or 0.5 <= change <= 1.5:
                     features[i, j] = change - 1
+                    if not historical and live_bars is not None:
+                        live_bars[symbol] = {
+                            name: {"session_date": dates[k], "available_at": bar[0].isoformat(),
+                                   "revision": int(bar[1]), "first_seen_at": bar[2].isoformat(),
+                                   "close": bar[3]}
+                            for name, k, bar in (("latest", position, current),
+                                                 ("previous", position - 1, previous))
+                        }
     return features
 
 
@@ -150,6 +159,7 @@ def _domestic_features(
     target: str,
     close_received_at: Mapping[str, datetime | str],
     cutoff: pd.Timestamp,
+    *, preview: bool = False,
 ) -> tuple[NDArray, NDArray, NDArray, pd.DatetimeIndex, NDArray]:
     prices = pd.Series(np.asarray(closes, dtype=float))
     if (
@@ -188,7 +198,9 @@ def _domestic_features(
         != days[:-1].strftime("%Y-%m-%d").tolist()
     ):
         raise ValueError("KRX cash-close schedule does not match the ordered sessions")
-    if not morning_window_allowed(cash_closes[-1], cutoff):
+    if cutoff < cash_closes[-1]:
+        raise ValueError("cutoff precedes the anchor close")
+    if not preview and not morning_window_allowed(cash_closes[-1], cutoff):
         raise ValueError("cutoff precedes the scheduled morning or falls on Sunday")
     anchor_received = close_received_at.get(anchor)
     if anchor_received is None or not cash_closes[-1] <= _aware_time(anchor_received) <= cutoff:
@@ -252,6 +264,7 @@ def forecast_morning_market(
     observations: pd.DataFrame,
     prediction_cutoff: datetime | str,
     close_received_at: Mapping[str, datetime | str] | None = None,
+    preview: bool = False,
 ) -> dict:
     """Fit and score the prior research B price and direction heads at a live cutoff.
 
@@ -262,10 +275,11 @@ def forecast_morning_market(
         raise ValueError(f"unknown Korean index market {market!r}")
     cutoff = _aware_time(prediction_cutoff)
     domestic, returns, availability, cutoffs, years = _domestic_features(
-        closes, sessions, target, close_received_at or {}, cutoff
+        closes, sessions, target, close_received_at or {}, cutoff, preview=preview
     )
     symbols = MARKET_SYMBOLS[market]
-    us = us_return_features(observations, cutoffs, symbols)
+    live_bars = {} if preview else None
+    us = us_return_features(observations, cutoffs, symbols, live_bars=live_bars)
     if not np.isfinite(us[-1]).all():
         missing = ", ".join(
             name for name, value in zip(symbols, us[-1], strict=True) if not np.isfinite(value)
@@ -323,4 +337,5 @@ def forecast_morning_market(
         "expected_return": center,
         "expected_index": expected,
         "interval": {"low": low, "high": high, "level": RANGE_LEVEL},
+        **({"us_bars": live_bars} if preview else {}),
     }

@@ -1,4 +1,4 @@
-(() => {
+const modelCView = (() => {
   'use strict';
   const status = document.getElementById('model-c-status');
   const cards = document.getElementById('model-c-cards');
@@ -90,7 +90,7 @@
     </article>`;
   };
 
-  const render = data => {
+  const render = (data, preview) => {
     const threshold = thresholdText(data.threshold);
     const generated = kstStamp(data.generated_at);
     const when = generated ? ` · 생성 ${generated} KST` : '';
@@ -98,7 +98,8 @@
       const stage = data.issue_stage === 'postclose' ? '장후' : data.issue_stage === 'premarket' ? '장전' : '수동';
       const triggers = Object.keys(names).filter(market => Math.abs(data.trigger_returns[market]) >= data.threshold)
         .map(market => `${names[market]} ${signedReturn(data.trigger_returns[market])}`).join(' · ');
-      status.textContent = `${stage} 예측${when} · 기준일 ${data.asof_date} 변동 ${triggers}`;
+      const issued = preview ? `시험 예측 · 실제 생성 ${generated} KST` : `${stage} 예측${when}`;
+      status.textContent = `${issued} · 기준일 ${data.asof_date} 변동 ${triggers}`;
     }
     if (!cards) return;
     const byMarket = new Map(data.markets.filter(row => row && names[row.market]).map(row => [row.market, row]));
@@ -107,7 +108,7 @@
       target.hidden = !sharedTarget;
       target.innerHTML = sharedTarget ? renderTargetDate({
         target_date: data.target_date, target_close_at: data.target_close_at,
-      }) : '';
+      }) + (preview ? preview.inputsC : '') : '';
     }
     cards.replaceChildren();
     for (const market of Object.keys(names)) {
@@ -142,17 +143,15 @@
     return rows.length > 0 && rows.every(row => row.asof_date === data.asof_date && row.target_date === data.target_date
       && Number.isFinite(row.close) && row.close > 0 && validThreeWay(row));
   };
-  hide();
-  fetch('data/model_c_forecast.json', { cache: 'no-store' })
-    .then(response => { if (!response.ok) throw new Error(); return response.json(); })
-    .then(data => {
-      if (!valid(data)) return;
-      render(data);
-      if (section) section.hidden = false;
-      if (nav) nav.hidden = false;
-      const hash = document.defaultView?.location.hash;
-      const destination = hash ? document.getElementById(hash.slice(1)) : null;
-      if (destination && section?.contains(destination)) destination.scrollIntoView();
-    })
-    .catch(hide);
+  const show = (data, preview) => {
+    if (!valid(data)) return hide();
+    const wasHidden = section?.hidden;
+    render(data, preview);
+    if (section) section.hidden = false;
+    if (nav) nav.hidden = false;
+    const hash = document.defaultView?.location.hash;
+    const destination = hash ? document.getElementById(hash.slice(1)) : null;
+    if (wasHidden && destination && section?.contains(destination)) destination.scrollIntoView();
+  };
+  return {valid, show};
 })();

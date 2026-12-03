@@ -118,14 +118,14 @@ def test_only_authenticated_encrypted_private_cache_can_restore(tmp_path):
         api().open_private_cache(encrypted, tmp_path / 'tampered', key=key)
 
 
-def test_workflow_has_primary_and_recovery_schedules_validation_and_encrypted_only_cache():
+def test_workflow_has_one_morning_schedule_validation_and_encrypted_only_cache():
     from pathlib import Path
 
     import yaml
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / '.github/workflows/premarket-research-forecast.yml').read_text())
     trigger = workflow.get('on', workflow.get(True))
-    assert {item['cron'] for item in trigger['schedule']} == {'30 22 * * 0-5', '5 23 * * 0-5'}
+    assert {item['cron'] for item in trigger['schedule']} == {'30 22 * * 0-5'}
     assert 'validate' in trigger['workflow_dispatch']['inputs']['mode']['options']
     for job in workflow['jobs'].values():
         if 'uses' in job:

@@ -50,6 +50,7 @@ INDEX_FORECAST_PAGE_FILES = (
     "assets/market-data-explorer.js",
     "assets/market-data-explorer.css",
     "assets/forecast-ranges.js",
+    "assets/bc-forecast-view.js",
     "assets/model-b.js",
     "assets/model-c.js",
     "assets/kospi-flow.js",
@@ -64,6 +65,7 @@ INDEX_FORECAST_PAGE_FILES = (
     "data/model_b_forecast.json",
     "data/model_b_accuracy.json",
     "data/model_c_forecast.json",
+    "data/bc-preview.json",
 )
 
 

@@ -39,6 +39,21 @@ def test_symbols_are_kospi_kosdaq_and_the_four_us_indexes():
     assert refresh.US_PRICE_SYMBOLS == US_SYMBOLS == ("^GSPC", "^IXIC", "^SOX", "^VIX")
 
 
+@pytest.mark.parametrize("options", [[], ["--include-morning-etfs"]])
+def test_cli_preserves_default_panel_and_requests_etfs_for_preview(monkeypatch, tmp_path, options):
+    calls = []
+
+    def collect(**kwargs):
+        calls.append(kwargs)
+        return {"sqlite": kwargs["sqlite_path"], "us_csv": str(tmp_path / "prices.csv")}
+
+    monkeypatch.setattr(refresh, "refresh_premarket_prices", collect)
+    sqlite = str(tmp_path / "preview.sqlite")
+    assert refresh.main(["--sqlite", sqlite, "--output-dir", str(tmp_path), *options]) == 0
+    assert calls == [{"sqlite_path": sqlite, "output_dir": str(tmp_path), "start": refresh.HISTORY_START,
+                      "include_morning_etfs": bool(options)}]
+
+
 def test_premarket_append_keeps_closed_sessions_and_does_not_replace(tmp_path):
     fetched = datetime(2026, 10, 23, 7, 50, tzinfo=KST)
     sessions = ["2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23"]

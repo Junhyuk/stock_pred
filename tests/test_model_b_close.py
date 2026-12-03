@@ -78,12 +78,11 @@ const document = {
   },
   createElement() { return {className: '', innerHTML: ''}; },
 };
-const fetch = async () => ({ok: true, json: async () => payload});
 const renderCard = (item, status) => {
   seen.push({market: item.market, status, forecast: item.forecast});
   return '<article></article>';
 };
-new Function('document', 'fetch', 'renderCard', 'escapeHtml', source)(document, fetch, renderCard, value => value);
+new Function('document', 'renderCard', 'escapeHtml', 'payload', source + '\nmodelBView.show(payload);')(document, renderCard, value => value, payload);
 setTimeout(() => {
   if (seen.length !== 2) {
     console.error(JSON.stringify(seen));
@@ -123,12 +122,11 @@ const payload = {schema_version: 'model_b_forecast_v1', issue_stage: 'postclose'
   {market: 'KOSPI', target_date: '2026-11-26', close: 4700, p_up: 0.55, expected_index: 4700, expected_return: 0,
    interval: {level: .8, low: 4450, high: 4950}, variant: '장후 검증 기준선 · 종가 유지'}
 ]};
-const fetch = async () => ({ok: true, json: async () => payload});
 const renderCard = item => {
   console.log(JSON.stringify(item));
   return '<article></article>';
 };
-new Function('document', 'fetch', 'renderCard', 'escapeHtml', source)(document, fetch, renderCard, value => value);
+new Function('document', 'renderCard', 'escapeHtml', 'payload', source + '\nmodelBView.show(payload);')(document, renderCard, value => value, payload);
 setImmediate(() => console.log(JSON.stringify({status: status.textContent, card: cards.items[0].innerHTML})));
 """.replace("SOURCE", json.dumps(MODEL_B_JS.read_text()))
     completed = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True)

@@ -307,12 +307,11 @@ def test_prepare_to_predict_runs_real_collectors_forecasts_and_publication_check
     ('2026-11-19T22:30:00+00:00', True), ('2026-11-20T22:30:00+00:00', True),
     ('2026-11-21T22:30:00+00:00', False)])
 def test_scheduled_gate_uses_morning_mode_monday_through_saturday(checkout, clock, allowed):
-    for schedule in ('30 22 * * 0-5', '5 23 * * 0-5'):
-        data = json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--schedule', schedule,
-                                      now=clock).stdout.splitlines()[-1])
-        assert data['allowed'] is allowed and data['mode'] == 'morning'
-        assert data['collect'] is allowed
-        assert data['forecast_requested'] is allowed
+    data = json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--schedule', '30 22 * * 0-5',
+                                   now=clock).stdout.splitlines()[-1])
+    assert data['allowed'] is allowed and data['mode'] == 'morning'
+    assert data['collect'] is allowed
+    assert data['forecast_requested'] is allowed
 
 
 def test_saturday_cannot_prepare_or_issue_monday_premarket_final(checkout):

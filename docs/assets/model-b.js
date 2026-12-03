@@ -1,4 +1,4 @@
-(() => {
+const modelBView = (() => {
   'use strict';
   const status = document.getElementById('model-b-status');
   const cards = document.getElementById('manual-model-b-cards');
@@ -39,14 +39,15 @@
     },
   });
 
-  const render = data => {
+  const render = (data, preview) => {
     if (!cards) return;
     const generated = kstStamp(data.generated_at);
     const stage = data.issue_stage === 'postclose' ? '장후' : data.issue_stage === 'premarket' ? '장전' : '수동';
     if (status) {
       const baselineOnly = data.markets.length > 0 && data.markets.every(row => row?.variant === baseline);
       const when = generated ? ` · 생성 ${generated} KST` : '';
-      status.textContent = !data.markets.length ? '장전 예상 종가 산출 대기'
+      status.textContent = preview ? `시험 예측 · 실제 생성 ${generated} KST`
+        : !data.markets.length ? '장전 예상 종가 산출 대기'
         : baselineOnly ? `${baseline}${stage === '장후' ? when : ''}`
         : `${stage} 예측${when}`;
     }
@@ -58,7 +59,7 @@
       target.hidden = !sharedTarget;
       target.innerHTML = sharedTarget ? renderTargetDate({
         target_date: data.target_date, target_close_at: data.target_close_at,
-      }) : '';
+      }) + (preview ? preview.inputsB : '') : '';
     }
     cards.replaceChildren();
     for (const market of names) {
@@ -88,11 +89,12 @@
     }
   };
 
-  fetch('data/model_b_forecast.json', { cache: 'no-store' })
-    .then(response => { if (!response.ok) throw new Error(); return response.json(); })
-    .then(data => {
-      if (data?.schema_version !== 'model_b_forecast_v1' || !Array.isArray(data.markets)) throw new Error();
-      render(data);
-    })
-    .catch(() => { if (status) status.textContent = '모델 B 수동 예측을 확인하지 못했습니다.'; });
+  const valid = data => data?.schema_version === 'model_b_forecast_v1' && Array.isArray(data.markets);
+  const show = (data, preview) => {
+    if (valid(data)) return render(data, preview);
+    if (cards) cards.replaceChildren();
+    if (target) target.hidden = true;
+    if (status) status.textContent = '모델 B 수동 예측을 확인하지 못했습니다.';
+  };
+  return {valid, show};
 })();

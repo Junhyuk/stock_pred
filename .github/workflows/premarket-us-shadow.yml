@@ -5,11 +5,6 @@ name: Premarket US shadow forward check
 # issued at or after 08:00 and before the XKRX open. production_weight stays 0.
 # Nothing under docs/ is written, so Pages is not redeployed.
 on:
-  schedule:
-    # KST Monday–Friday 07:35, with a 07:50 fallback if the first run is delayed
-    # or dropped. A second run skips a market already issued for the same target.
-    - cron: "35 22 * * 0-4"
-    - cron: "50 22 * * 0-4"
   workflow_dispatch:
     inputs:
       mode:
@@ -36,7 +31,7 @@ jobs:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONPATH: src
-      MODE: ${{ github.event_name == 'schedule' && 'live' || inputs.mode }}
+      MODE: ${{ inputs.mode }}
     steps:
       - name: Checkout latest master
         uses: actions/checkout@v4
@@ -147,7 +142,7 @@ jobs:
           ledger=research/premarket_us_shadow/ledger.jsonl
           summary=research/premarket_us_shadow/summary.json
           # The summary is derived from the ledger; without new ledger rows (e.g. the
-          # 07:50 fallback skipping already-issued markets) there is nothing to record.
+          # a manual retry skipping already-issued markets) there is nothing to record.
           if [ ! -e "$ledger" ] || { git ls-files --error-unmatch "$ledger" >/dev/null 2>&1 && git diff --quiet -- "$ledger"; }; then
             echo "no new ledger rows; nothing to commit"
             exit 0
