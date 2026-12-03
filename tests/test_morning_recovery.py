@@ -289,6 +289,13 @@ def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch):
     monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
     monkeypatch.setenv('MORNING_TRIGGER', 'backup')
     monkeypatch.setattr('sys.argv', ['morning_recovery.py'])
+    monkeypatch.setenv('GITHUB_RUN_ID', '123')
+    monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '1')
+    monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    def run_metadata(url, **kwargs):
+        assert url.endswith('/actions/runs/123')
+        return {'created_at': recovery.datetime.now(recovery.UTC).isoformat()}
+    monkeypatch.setattr(recovery, 'read_json', run_metadata)
     recovery.main()
     assert 'action=run' in output.read_text()
     assert 'revision=\n' in output.read_text()
