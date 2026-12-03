@@ -94,7 +94,7 @@ def status(**changes):
     return {
         'mode': 'morning', 'allowed': True, 'kst_date': DAY, 'checked_at': CHECKED,
         'inputs': {'status': 'ready', 'kr': True, 'us': True, 'prepared_at': PREPARED,
-                   'kr_sessions': [{'index_code': market, 'target_date': DAY, 'stage': 'morning', 'status': 'ready'}
+                   'kr_sessions': [{'index_code': market, 'asof_date': '2026-12-02', 'target_date': DAY, 'stage': 'morning', 'status': 'ready'}
                                    for market in ('KOSPI', 'KOSDAQ')]},
         'forecast_step_outcomes': {'kr': 'success', 'us': 'success'},
         'morning_cpu_models': {'B': 'ready', 'C': 'not_triggered', 'step': 'success',
@@ -121,6 +121,7 @@ def test_a_success_alone_does_not_complete_morning(commit, problem):
 
 @pytest.mark.parametrize(('scenario', 'expected'), [('complete', ('ready', 'not_triggered')),
     ('prior_day', ('not_ready', 'not_ready')), ('postclose', ('not_ready', 'not_ready')),
+    ('earlier_snapshot', ('not_ready', 'not_ready')), ('other_asof', ('not_ready', 'not_ready')),
     ('carried', ('partial', 'not_triggered')), ('other_target', ('not_ready', 'not_ready'))])
 def test_cpu_status_uses_morning_target_and_fresh_rows(tmp_path, scenario, expected):
     from roboquant.index_forecast.bc_publication import morning_cpu_evaluation
@@ -130,6 +131,12 @@ def test_cpu_status_uses_morning_target_and_fresh_rows(tmp_path, scenario, expec
             document['run_date'] = '2026-12-02'
         elif scenario == 'postclose':
             document['issue_stage'] = 'postclose'
+        elif scenario == 'earlier_snapshot':
+            document['prediction_cutoff'] = '2026-12-02T22:37:00Z'
+        elif scenario == 'other_asof':
+            document['asof_date'] = '2026-12-01'
+            for row in document['markets']:
+                row['asof_date'] = document['asof_date']
         elif scenario == 'other_target':
             document['target_date'] = '2026-12-04'
         elif scenario == 'carried' and name.startswith('model_b'):

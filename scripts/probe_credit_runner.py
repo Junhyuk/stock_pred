@@ -27,9 +27,15 @@ def latest_by_market(rows: list[dict]) -> dict:
     return latest
 
 
+def published_histories(chart: dict) -> dict:
+    total = chart.get("official_latest_total") or chart.get("latest_total")
+    markets = chart.get("official_markets") or chart.get("markets") or {}
+    return {"GLOBAL": [total] if total else [], **markets}
+
+
 def chart_comparison(rows: list[dict], chart: dict) -> dict:
     by_market_day = {(r["market"], r["observation_date"]): r["value"] for r in rows}
-    points = {"GLOBAL": [chart["latest_total"]], **chart["markets"]}
+    points = published_histories(chart)
     result = {}
     for market, history in points.items():
         for point in sorted(history, key=lambda p: p["date"], reverse=True):
@@ -110,7 +116,7 @@ def main() -> int:
     selected = credit.select_credit_rows(credit.reconcile_credit_sources(fsc, freesis)) if (fsc or freesis) else []
     latest = latest_by_market(selected)
     held = {}
-    published = {"GLOBAL": [chart["latest_total"]], **chart["markets"]}
+    published = published_histories(chart)
     for market, points in published.items():
         prior = max(points, key=lambda point: point["date"], default=None)
         observed = latest.get(market)

@@ -191,6 +191,7 @@ def reconstruct(prepared_manifest, b, c, a=None, *, replay_completed=False):
         return {}
     import pandas as pd
     from roboquant.index_forecast import automation_state as state
+    from roboquant.index_forecast.bc_cpu import domestic_price_features
     from roboquant.index_forecast.bc_morning import _domestic_features, us_return_features, MARKET_SYMBOLS, NY, BUFFER
     from roboquant.index_forecast.market_closes import effective_index_eod_frame, apply_live_revisions
     from roboquant.index_forecast.postclose import PROTOCOL, verify_market_closes
@@ -265,10 +266,14 @@ def reconstruct(prepared_manifest, b, c, a=None, *, replay_completed=False):
             levels, receipts = histories[market]
             if _finite(item.get('close')) != _finite(levels[-1]):
                 continue
-            # The C CPU and B morning implementations share these exact domestic formulas.
-            domestic, _, _, cutoffs, _ = _domestic_features(levels, sessions, target, receipts, cutoff)
+            # Postclose B and all C issues use the CPU recipe on the receipt-checked closes.
+            morning_b = key == 'B' and payload.get('issue_stage') == 'premarket'
+            if morning_b:
+                domestic, _, _, cutoffs, _ = _domestic_features(levels, sessions, target, receipts, cutoff)
+            else:
+                domestic = domestic_price_features(pd.Series(levels))
             values = dict(zip(DOMESTIC, domestic[-1], strict=True))
-            if key == 'B' and payload.get('issue_stage') == 'premarket':
+            if morning_b:
                 symbols = MARKET_SYMBOLS[market]
                 us = us_return_features(observations, cutoffs, symbols)[-1]
                 values.update({f'{US[s][0]}_return_1d': v for s, v in zip(symbols, us, strict=True)})

@@ -9,7 +9,7 @@ import re
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import unquote, urlencode
@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from roboquant.index_forecast.benchmark_sources import FSC_ENDPOINT, SourceError, _fetch, _json_response
+from roboquant.index_forecast.market_calendar import exchange_schedule
 
 DERIVATIVES = "https://apis.data.go.kr/1160100/GetDerivativeProductInfoService_V2/"
 FUTURES = DERIVATIVES + "getStockFuturesPriceInfo_V2"
@@ -117,37 +118,68 @@ def record(path, series, day, payload, received):
             conn.execute("INSERT INTO observation VALUES (?,?,?,?)", (*params, received, encoded))
 
 
-def collect_series(request, key, name, kind, today, history):
-    start = today - timedelta(days=14)
-    days = {"beginBasDt": start.strftime("%Y%m%d"), "endBasDt": (today + timedelta(days=1)).strftime("%Y%m%d")}
+def collection_sessions(as_of: datetime) -> tuple[list[date], date]:
+    """Find completed KRX closes and the latest scheduled FSC publication window."""
+    if as_of.utcoffset() is None:
+        raise ValueError("Collection time requires a timezone")
+    local = as_of.astimezone(ZoneInfo("Asia/Seoul"))
+    calendar, sessions = exchange_schedule("XKRX", local.date() - timedelta(days=35), local.date())
+    completed = [s.date() for s in sessions if calendar.session_close(s) <= as_of]
+    # FSC documents next-business-day updates after 13:00 KST for both APIs:
+    # data.go.kr/data/15094802/openapi.do and data.go.kr/data/15094807/openapi.do.
+    published = [earlier.date() for earlier, later in zip(sessions, sessions[1:])
+                 if datetime.combine(later.date(), time(13), local.tzinfo) <= local]
+    if not completed or not published:
+        raise SourceError("missing_session_calendar")
+    return list(reversed(completed[-5:])), published[-1]
+
+
+def collect_series(request, key, name, kind, sessions, history):
+    endpoint = {"index": FSC_ENDPOINT, "future": FUTURES, "option": OPTIONS}[kind]
     if kind == "index":
-        rows = all_rows(request, FSC_ENDPOINT, {**days, "idxNm": name})
-        matches = [r for r in rows if r["idxNm"] == name and start <= date.fromisoformat(r["basDt"]) <= today]
-        if not matches:
-            raise SourceError("index_unavailable")
-        latest = max(r["basDt"] for r in matches)
-        selected = [r for r in matches if r["basDt"] == latest]
-        if len(selected) != 1:
+        selection = {"idxNm": name}
+    else:
+        product = FUTURE_CATEGORY[name] if kind == "future" else f"파생 옵션 {name}"
+        selection = {"prdCtg": product}
+    for day in sessions:
+        label = day.strftime("%Y%m%d")
+        # Exact day requests in descending order do not rely on undocumented source sorting.
+        rows = all_rows(request, endpoint, {"basDt": label, **selection})
+        if not rows:
+            continue
+        if any(row["basDt"] != label for row in rows):
+            raise SourceError("unexpected_session")
+        if kind != "index":
+            summarize = near_future if kind == "future" else summarize_options
+            return day, summarize(rows, name, label)
+
+        matches = [r for r in rows if r["idxNm"] == name]
+        if len(matches) != 1:
             raise SourceError("ambiguous_index")
-        day = date.fromisoformat(latest)
-        close = number(selected[0]["clpr"])
+        close = number(matches[0]["clpr"])
         reference = history.get(key.lower(), {}).get(day.isoformat())
         comparison = "no_same_day_reference" if reference is None else (
             "match" if abs(close - reference) < 0.011 else "discrepancy")
         return day, {"close": close, "independent_reference": comparison}
-    endpoint = FUTURES if kind == "future" else OPTIONS
-    product = FUTURE_CATEGORY[name] if kind == "future" else f"파생 옵션 {name}"
-    # The range feed returns sessions newest first. Restrict the full snapshot to its dated session.
-    recent, _ = request(endpoint, {**days, "prdCtg": product, "numOfRows": 1, "pageNo": 1})
-    if not recent:
-        raise SourceError("product_unavailable")
-    day = date.fromisoformat(recent[0]["basDt"])
-    if not start <= day <= today:
-        raise SourceError("unexpected_session")
-    label = day.strftime("%Y%m%d")
-    rows = all_rows(request, endpoint, {"basDt": label, "prdCtg": product})
-    summarize = near_future if kind == "future" else summarize_options
-    return day, summarize(rows, name, label)
+    raise SourceError("source_unavailable_in_recent_sessions")
+
+
+def check_series(spec, request, sessions, expected, references, database):
+    key, name, kind = spec
+    series = f"{kind}_{key}"
+    try:
+        day, payload = collect_series(request, key, name, kind, sessions, references)
+        record(database, series, day, payload, datetime.now(UTC).isoformat())
+        if day < expected:
+            freshness = "stale"
+        elif day < sessions[0]:
+            freshness = "publication_lag"
+        else:
+            freshness = "current"
+        return series, day.isoformat(), freshness, payload.get("independent_reference", "")
+    except (ValueError, KeyError, OSError, sqlite3.Error, TypeError, AttributeError, OverflowError) as exc:
+        # Never log a request URL, an exception message or a remote field.
+        return series, "", "unavailable", exc.reason if isinstance(exc, SourceError) else type(exc).__name__
 
 
 def main():
@@ -171,27 +203,20 @@ def main():
     for index in ("KOSPI200", "KOSDAQ150"):
         chart = benchmarks.get(index, {}).get("chart") or {}
         references[index.lower()].update({p["date"]: p["close"] for p in chart.get("points", [])})
-    today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+    sessions, expected = collection_sessions(datetime.now(UTC))
     work = [(key, value, "index") for key, value in INDICES.items()]
     work.extend((key, INDICES[key].replace(" ", ""), kind)
                 for key in ("KOSPI200", "KOSDAQ150") for kind in ("future", "option"))
 
-    def collect(spec):
-        key, name, kind = spec
-        series = f"{kind}_{key}"
-        try:
-            day, payload = collect_series(request, key, name, kind, today, references)
-            record(args.sqlite, series, day, payload, datetime.now(UTC).isoformat())
-            return series, day.isoformat(), payload.get("independent_reference", "received")
-        except (ValueError, KeyError, OSError, sqlite3.Error) as exc:
-            # URLs and remote bodies may contain a credential. Log only known reason codes.
-            return series, "", exc.reason if isinstance(exc, SourceError) else type(exc).__name__
-
     with ThreadPoolExecutor(max_workers=4) as executor:
-        results = list(executor.map(collect, work))
-    for series, day, status in results:
-        print(f"{series} {day or 'unavailable'} {status}")
-    return int(any(not day or status == "discrepancy" for _, day, status in results))
+        futures = [executor.submit(check_series, spec, request, sessions, expected, references, args.sqlite)
+                   for spec in work]
+        results = [future.result() for future in futures]
+    print(f"Latest completed KRX session {sessions[0]}, FSC publication window through {expected}")
+    for series, day, freshness, detail in results:
+        print(f"{series} {day or 'unavailable'} {freshness} {detail}".rstrip())
+    return int(any(freshness in {"stale", "unavailable"} or detail == "discrepancy"
+                   for _, _, freshness, detail in results))
 
 
 if __name__ == "__main__":

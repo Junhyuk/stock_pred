@@ -98,11 +98,11 @@ def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
     b, c = map(read_payload, paths)
     if not valid_pair(b, c):
         return result
-    targets = {row["index_code"]: row.get("target_date") for row in inputs.get("kr_sessions", [])
+    targets = {row["index_code"]: (row.get("asof_date"), row.get("target_date")) for row in inputs.get("kr_sessions", [])
                if row.get("stage") == "morning" and row.get("status") == "ready"}
     checked = datetime.fromisoformat(checked_at)
     day = checked.astimezone(ZoneInfo("Asia/Seoul")).date()
-    if set(targets) != set(MARKETS) or set(targets.values()) != {b["target_date"]}:
+    if set(targets) != set(MARKETS) or set(targets.values()) != {(b["asof_date"], b["target_date"])}:
         return result
     for payload in (b, c):
         if (payload.get("issue_stage") != "premarket" or payload.get("run_date") != day.isoformat()
@@ -111,7 +111,8 @@ def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
         try:
             generated = datetime.fromisoformat(payload["generated_at"])
             cutoff = datetime.fromisoformat(payload["prediction_cutoff"])
-            if (not cutoff <= generated <= checked or cutoff.astimezone(ZoneInfo("Asia/Seoul")).date() != day
+            if (cutoff != datetime.fromisoformat(inputs["prepared_at"])
+                    or not cutoff <= generated <= checked or cutoff.astimezone(ZoneInfo("Asia/Seoul")).date() != day
                     or generated.astimezone(ZoneInfo("Asia/Seoul")).date() != day):
                 return result
         except (KeyError, TypeError, ValueError):

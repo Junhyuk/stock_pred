@@ -23,6 +23,7 @@ from roboquant.index_forecast.bc_cpu import (
     _aware_time,
     _calibrate,
     _folds,
+    domestic_price_features,
 )
 from roboquant.index_forecast.postclose import morning_window_allowed
 from roboquant.index_forecast.reliable_inputs import session_schedule
@@ -217,15 +218,8 @@ def _domestic_features(
         if stamp.date().isoformat() == day and cash_closes[position] <= stamp <= cutoff:
             available[position] = stamp.value
     available[-1] = _aware_time(anchor_received).value
-    daily = prices.pct_change(fill_method=None)
-    features = np.column_stack(
-        (
-            daily,
-            prices.pct_change(5, fill_method=None),
-            daily.rolling(20, min_periods=20).std(),
-        )
-    )
-    return features, daily.to_numpy()[1:], available[1:], cutoffs, days[1:].year.to_numpy()
+    features = domestic_price_features(prices)
+    return features, features[1:, 0], available[1:], cutoffs, days[1:].year.to_numpy()
 
 
 def _center(train_x, y, test_x):

@@ -195,6 +195,18 @@ def _c_forecast(close, features, returns, live, eligible, folds, method):
     }
 
 
+def domestic_price_features(prices: pd.Series) -> NDArray:
+    """Return 1-day return, 5-day return, and 20-session daily volatility."""
+    daily = prices.pct_change(fill_method=None)
+    return np.column_stack(
+        (
+            daily,
+            prices.pct_change(5, fill_method=None),
+            daily.rolling(20, min_periods=20).std(),
+        )
+    )
+
+
 def forecast_market(
     market: str,
     closes: ArrayLike,
@@ -221,18 +233,10 @@ def forecast_market(
     cutoffs, available, years = _session_timing(
         len(values), sessions, close_received_at, prediction_cutoff
     )
-    prices = pd.Series(values)
-    daily = prices.pct_change(fill_method=None)
-    feature_matrix = np.column_stack(
-        (
-            daily,
-            prices.pct_change(5, fill_method=None),
-            daily.rolling(20, min_periods=20).std(),
-        )
-    )
+    feature_matrix = domestic_price_features(pd.Series(values))
     # Rows describe an as-of close and its next-session label. The live target is
     # absent, while the final observed close can mature the prior row's label.
-    next_returns = daily.to_numpy()[1:]
+    next_returns = feature_matrix[1:, 0]
     matured = np.isfinite(next_returns) & (available[1:] <= cutoffs[-1])
     features = feature_matrix[:-1][matured]
     returns = next_returns[matured]
