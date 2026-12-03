@@ -54,32 +54,20 @@ def test_manual_shadow_runs_only_in_its_own_workflow():
         assert {name for name, text in WORKFLOWS.items() if script in text} == allowed
 
 
-def test_cfd_chart_refresh_runs_after_forecasting_and_before_pages_staging():
-    workflow = "premarket-research-forecast.yml"
-    script = "scripts/refresh_cfd_dashboard.py"
-    assert {name for name, text in WORKFLOWS.items() if script in text} == {workflow}
-    steps = yaml.safe_load(WORKFLOWS[workflow])["jobs"]["forecast"]["steps"]
-    [chart_index] = [i for i, step in enumerate(steps) if script in step.get("run", "")]
-    chart = steps[chart_index]
-    [catalog_index] = [
-        i for i, step in enumerate(steps)
-        if "scripts/export_market_indicator_catalog.py" in step.get("run", "")
-    ]
-    [publish_index] = [i for i, step in enumerate(steps) if step.get("id") == "publish"]
-    model_steps = [
-        i
-        for i, step in enumerate(steps)
-        if step.get("id") in {"kr_forecast", "us_forecast", "bc_cpu", "seal"}
-        or "--phase publish-models" in step.get("run", "")
-    ]
-    assert len(model_steps) == 5
-    assert max(model_steps) < chart_index < catalog_index < publish_index
-    assert chart["if"] == "steps.operation.outputs.collect == 'true'"
-    assert chart["continue-on-error"] is True
-    assert chart["timeout-minutes"] == 2
-    assert "--output-dir docs/data" in chart["run"]
-    assert "CFD_KOFIA_AGGREGATES_APPROVED" not in WORKFLOWS[workflow]
-    assert "--publish-approved-aggregates" in chart["run"]
+def test_cfd_is_collected_before_the_daily_catalog_and_forecast():
+    script = "bash scripts/refresh_hosted_cfd.sh docs/data"
+    assert {name for name, text in WORKFLOWS.items() if script in text} == {
+        "premarket-research-forecast.yml", "margin-credit.yml"}
+    jobs = yaml.safe_load(WORKFLOWS["premarket-research-forecast.yml"])["jobs"]
+    early = jobs["market_data"]["steps"]
+    chart = next(step for step in early if step.get("id") == "cfd")
+    catalog = next(step for step in early if "scripts/export_market_indicator_catalog.py" in step.get("run", ""))
+    assert early.index(chart) < early.index(catalog)
+    assert chart["run"] == script and chart["continue-on-error"] is True
+    assert jobs["forecast"]["needs"] == "market_data"
+    legacy = next(step for step in jobs["forecast"]["steps"] if step.get("run") == script)
+    assert "mode != 'morning'" in legacy["if"]
+    assert "--publish-approved-aggregates" in (ROOT / "scripts/refresh_hosted_cfd.sh").read_text()
 
 
 def test_both_pages_deployments_stage_chart_database_before_artifact_upload():
@@ -132,4 +120,4 @@ def test_cpu_bc_uses_existing_daily_snapshot_and_bounded_step():
     assert "steps.prices.outputs.prepared_manifest" in cpu["run"]
     assert '--operation-mode "${{ steps.operation.outputs.mode }}"' in cpu["run"]
     assert steps.index(cpu) < next(i for i, step in enumerate(steps) if step.get("id") == "publish")
-    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}]
+    assert config[True]["schedule"] == [{"cron": "30 22 * * *"}]

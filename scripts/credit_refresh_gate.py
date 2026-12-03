@@ -10,17 +10,18 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
-SLOTS = {"30 22 * * 6": "07:30", "45 22 * * *": "07:45", "30 9 * * 1-5": "18:30"}
+RETIRED_SUNDAY_CRON = "30 22 * * 6"
+SLOTS = {"45 22 * * *": "07:45", "30 9 * * 1-5": "18:30"}
 
 
 def decide(slot: str, now: datetime, chart: dict) -> tuple[bool, str]:
+    if slot == "07:30":
+        return False, "primary_in_morning_workflow"
     if slot == "manual":
         return True, "manual"
     local = now.astimezone(KST)
     if local.time() < time.fromisoformat(slot):
         return False, "before_scheduled_slot"
-    if slot == "07:30" and local.weekday() != 6:
-        return False, "weekday_primary_in_morning_workflow"
     if slot == "07:45":
         names = (("official_last_primary_check", "official_last_check") if "official_last_check" in chart
                  else ("last_primary_check", "last_check"))
@@ -42,10 +43,10 @@ def decide(slot: str, now: datetime, chart: dict) -> tuple[bool, str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--schedule", choices=("", *SLOTS), default="")
+    parser.add_argument("--schedule", choices=("", RETIRED_SUNDAY_CRON, *SLOTS), default="")
     parser.add_argument("--chart", type=Path, default=Path("docs/data/margin_credit_chart.json"))
     args = parser.parse_args()
-    slot = SLOTS.get(args.schedule, "manual")
+    slot = "07:30" if args.schedule == RETIRED_SUNDAY_CRON else SLOTS.get(args.schedule, "manual")
     run, reason = decide(slot, datetime.now(UTC), json.loads(args.chart.read_bytes()))
     print(f"Credit {slot}: {reason}")
     if output := os.environ.get("GITHUB_OUTPUT"):

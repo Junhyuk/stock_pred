@@ -18,6 +18,7 @@ from roboquant.index_forecast.bc_publication import (
     C_FILE,
     MARKETS,
     THRESHOLD,
+    morning_issue_clocks,
     read_payload,
     valid_pair,
 )
@@ -88,9 +89,9 @@ def daily_inputs(frame, quotes, sessions, cutoff):
     return moves, histories
 
 
-def fresh_rows(payload, day):
+def fresh_rows(payload, anchor, target):
     return [row for row in payload["markets"]
-            if row.get("asof_date") == day and not row.get("carried_forward")]
+            if (row.get("asof_date"), row.get("target_date")) == (anchor, target) and not row.get("carried_forward")]
 
 
 def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode="postclose"):
@@ -123,16 +124,6 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
     issue_stage = "premarket" if morning else "postclose"
     same_target_pair = (valid_pair(old_b, old_c)
                         and (old_c["asof_date"], old_c["target_date"]) == (anchor.date, target.date))
-    same_day = (same_target_pair and old_c.get("issue_stage") == issue_stage
-                and (not morning or old_c.get("run_date") == day.isoformat()))
-    previous_b = fresh_rows(old_b, anchor.date) if same_day else []
-    previous_c = fresh_rows(old_c, anchor.date) if same_day else []
-    duplicate = {"status": "already_published", "redeploy": bool(run_id and old_c.get("run_id") == run_id)}
-    if same_day and len(previous_b) == len(MARKETS) and (
-        old_c["status"] == "not_triggered" or len(previous_c) == len(MARKETS)
-    ):
-        return duplicate
-
     restored = state.restore_inputs(Path(manifest).parent, now=current, code_hash=state.source_fingerprint(),
                                    issuance_protocol=PROTOCOL)
     files = restored["paths"]
@@ -144,6 +135,18 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
     cutoff = utc_timestamp(prepared["prepared_at"])
     if not anchor.close_at <= cutoff <= current:
         return {"status": "not_ready", "reason": "cutoff_outside_completed_session"}
+    same_issue = same_target_pair and old_c.get("issue_stage") == issue_stage
+    if same_issue and morning:
+        same_issue = morning_issue_clocks(old_b, old_c, prepared_at=cutoff, checked_at=current,
+                                          close_at=anchor.close_at, open_at=target.open_at, hosted=bool(run_id))
+    previous_b = fresh_rows(old_b, anchor.date, target.date) if same_issue else []
+    previous_c = fresh_rows(old_c, anchor.date, target.date) if same_issue else []
+    duplicate = {"status": "already_published", "redeploy": bool(run_id and old_c.get("run_id") == run_id)}
+    if not morning and same_issue and len(previous_b) == len(MARKETS) and (
+        old_c["status"] == "not_triggered" or len(previous_c) == len(MARKETS)
+    ):
+        return duplicate
+
     data = verify_market_closes(files["market_closes"], files["market_closes_receipt"])
     prices = effective_index_eod_frame(files["sqlite"], cutoff=cutoff)
     sessions, _ = session_schedule(HISTORY_START, anchor.date)
@@ -155,7 +158,14 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
             pass
     moves, histories = daily_inputs(prices, data["markets"], sessions, cutoff)
     confirmed_today = set(moves)
-    if same_day and old_c["status"] != "not_ready":
+    observed_trigger = any(abs(value) >= THRESHOLD for value in moves.values())
+    trigger_status = "triggered" if observed_trigger else "not_triggered" if len(moves) == len(MARKETS) else "unknown"
+    review = {"asof_date": anchor.date, "target_date": target.date, "prediction_cutoff": cutoff.isoformat(),
+              "C_trigger": trigger_status, "B": dict.fromkeys(MARKETS, "not_ready"),
+              "C": dict.fromkeys(MARKETS, "not_triggered" if trigger_status == "not_triggered" else "not_ready")}
+    if morning:
+        duplicate["daily_review"] = review
+    if same_issue and old_c["status"] != "not_ready":
         moves.update(old_c["trigger_returns"])
     triggered = any(abs(value) >= THRESHOLD for value in moves.values())
     shared = {
@@ -178,12 +188,13 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
         needs_b = market not in {row["market"] for row in b_rows}
         needs_c = (triggered and market in confirmed_today
                    and market not in {row["market"] for row in c_rows})
-        if market not in histories or not (needs_b or needs_c):
+        review_c = morning and observed_trigger and market in confirmed_today
+        if market not in histories or not (morning or needs_b or needs_c):
             continue
         levels, receipts = histories[market]
         identity = {"market": market, "asof_date": anchor.date, "target_date": target.date,
                     "trained_through": anchor.date, "prediction_cutoff": cutoff.isoformat()}
-        if morning and needs_b:
+        if morning:
             try:
                 b_row = forecast_morning_market(market, levels, sessions=sessions, target=target.date,
                                                 observations=observations, prediction_cutoff=cutoff,
@@ -191,20 +202,26 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
             except ValueError as error:
                 b_unavailable[market] = str(error)
             else:
-                b_rows.append({**b_row, **identity, "variant": MORNING_B_VARIANT})
-        if needs_c or not morning:
+                review["B"][market] = "ready"
+                if needs_b:
+                    b_rows.append({**b_row, **identity, "variant": MORNING_B_VARIANT})
+        if review_c or needs_c or not morning:
             try:
                 forecast = forecast_market(market, levels, sessions=sessions["date"].tolist(),
-                                           close_received_at=receipts, prediction_cutoff=cutoff, run_c=needs_c)
+                                           close_received_at=receipts, prediction_cutoff=cutoff, run_c=needs_c or review_c)
             except ValueError:
                 # Bad or too-short history in one market cannot make the other market stale.
                 continue
             if needs_b and not morning:
                 b_rows.append({**forecast["b"], **identity, "variant": B_VARIANT})
-            if forecast["c"] is not None:
+            if review_c and forecast["c"] is not None:
+                review["C"][market] = "ready"
+            if needs_c and forecast["c"] is not None:
                 c_rows.append({**forecast["c"], **identity, "variant": C_VARIANTS[forecast["c"]["method"]]})
     c_status = "ready" if c_rows else "not_triggered" if not triggered and len(moves) == len(MARKETS) else "not_ready"
-    if same_day and len(b_rows) == len(previous_b) and len(c_rows) == len(previous_c) and c_status == old_c["status"]:
+    if same_issue and len(b_rows) == len(previous_b) and len(c_rows) == len(previous_c) and c_status == old_c["status"]:
+        if morning and now is None and utc_timestamp(datetime.now(UTC)) >= target.open_at:
+            return {"status": window_status}
         return duplicate
     same_stage = old_b.get("issue_stage") == issue_stage
     same_target_baseline = morning and same_target_pair and old_b.get("issue_stage") == "postclose"
@@ -229,12 +246,21 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
     if not completed < target.open_at:
         return {"status": window_status}
     b["generated_at"] = c["generated_at"] = completed.isoformat()
+    if morning:
+        if same_issue and old_c["status"] in {"ready", "not_triggered"}:
+            c["trigger_checked_at"] = old_c.get("trigger_checked_at", old_c["generated_at"])
+        elif c_status in {"ready", "not_triggered"}:
+            c["trigger_checked_at"] = completed.isoformat()
+        for rows, previous in ((b_rows, previous_b), (c_rows, previous_c)):
+            for row in rows:
+                if not row.get("carried_forward") and row not in previous:
+                    row.update(issued_at=completed.isoformat(), run_id=run_id, publication_id=prepared["manifest_hash"])
     if not valid_pair(b, c):
         raise ValueError("invalid CPU forecast publication pair")
     state.atomic_json(b_path, b, indent=2)
     state.atomic_json(c_path, c, indent=2)
     return {"status": "published", "model_c_status": c_status, "model_b_unavailable": b_unavailable,
-            "trigger_returns": moves, "asof_date": anchor.date, "target_date": target.date}
+            **({"daily_review": review} if morning else {}), "trigger_returns": moves, "asof_date": anchor.date, "target_date": target.date}
 
 
 def main():
@@ -248,6 +274,8 @@ def main():
     print(json.dumps(result, ensure_ascii=False))
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as stream:
+            print(f"status={result['status']}", file=stream)
+            print("review=" + json.dumps(result.get("daily_review", {}), separators=(",", ":")), file=stream)
             print(f"redeploy={'true' if result.get('redeploy') else 'false'}", file=stream)
 
 

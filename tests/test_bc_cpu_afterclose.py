@@ -241,31 +241,59 @@ def test_partial_or_mismatched_cpu_pair_is_excluded_from_staging(tmp_path, monke
     assert not automation_state.public_payload_paths(output)
 
 
-def test_morning_saturday_and_monday_use_same_completed_anchor_but_update_daily(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("first_move", "c_status"), [(1030, "ready"), (1010, "not_triggered")])
+@pytest.mark.parametrize("partial", [True, False])
+def test_same_target_uses_first_issued_rows_and_retries_missing_markets(tmp_path, monkeypatch, first_move, c_status, partial):
+    from roboquant.index_forecast.bc_publication import daily_cpu_review_complete, morning_cpu_evaluation
+
     calls = []
     stub_forecast(monkeypatch)
 
-    def predict(market, closes, *, close_received_at, **kwargs):
-        assert close_received_at["2026-11-27"].isoformat() == kwargs["prediction_cutoff"].isoformat()
+    def predict(market, closes, **kwargs):
         calls.append(market)
+        if partial and market == "KOSDAQ" and len(calls) == 2:
+            raise ValueError("first morning has incomplete inputs")
         close = closes[-1]
         return {"close": close, "expected_index": close * 1.01, "expected_return": .01,
                 "p_up": .55, "p_down": .45, "interval": {"level": .8, "low": close * .95, "high": close * 1.05}}
 
     monkeypatch.setattr(daily, "forecast_morning_market", predict)
     output = tmp_path / "publish"
-    for date in ("2026-11-28", "2026-11-30"):
+    original = None
+    for i, date in enumerate(("2026-11-28", "2026-11-29", "2026-11-30")):
         stamp = date + "T07:34:00+09:00"
-        manifest = prepared_inputs(tmp_path / date, {"KOSPI": 1030, "KOSDAQ": 1000}, asof="2026-11-27",
-                                   received=stamp, cutoff=stamp, operation_mode="morning")
-        assert daily.run_prepared(manifest, output, now=stamp, operation_mode="morning")["status"] == "published"
+        # Later snapshots contain revised closes, including a conflicting C trigger.
+        levels = {"KOSPI": first_move if i == 0 else 1050, "KOSDAQ": 1000}
+        manifest = prepared_inputs(tmp_path / date, levels, asof="2026-11-27", received=stamp, cutoff=stamp,
+                                   operation_mode="morning")
+        outcome = daily.run_prepared(manifest, output, now=stamp, operation_mode="morning", run_id=str(101 + i))
+        assert outcome["status"] == ("published" if i == 0 or partial and i == 1 else "already_published")
         b, c = payloads(output)
-        assert b["issue_stage"] == "premarket" and c["status"] == "ready"
-        assert b["run_date"] == date
-        assert (c["asof_date"], c["target_date"]) == ("2026-11-27", "2026-11-30")
-        assert all(row["close"] != row["expected_index"] for row in b["markets"])
-        assert daily.run_prepared(manifest, output, now=stamp, operation_mode="morning")["status"] == "already_published"
-    assert calls == ["KOSPI", "KOSDAQ"] * 2
+        assert c["status"] == c_status and (c["asof_date"], c["target_date"]) == ("2026-11-27", "2026-11-30")
+        assert c["trigger_returns"]["KOSPI"] == (first_move - 1000) / 1000
+        files = tuple((output / f"model_{m}_forecast.json").read_bytes() for m in "bc")
+        if i == 0:
+            first_b, first_c = b["markets"][0], c["markets"]
+            original = files
+        else:
+            assert first_b in b["markets"] and c["markets"] == first_c
+            if i == 1 and partial:
+                assert b["markets"][1]["run_id"] == "102"
+                original = files
+            assert files == original
+        inputs = {"status": "ready", "prepared_at": stamp, "kr_sessions": [
+            {"stage": "morning", "status": "ready", "index_code": market, "asof_date": "2026-11-27",
+             "target_date": "2026-11-30"} for market in daily.MARKETS]}
+        review = morning_cpu_evaluation(output, inputs, stamp, "success", outcome["status"])
+        assert review["B"] == ("partial" if partial and i == 0 else "ready")
+        assert review["C"] == c_status and review["run_date"] == b["run_date"]
+        checked = outcome["daily_review"]
+        assert daily_cpu_review_complete(checked, inputs) == (i > 0 or not partial)
+        assert not daily_cpu_review_complete({**checked, "C_trigger": "unknown"}, inputs)
+        assert checked["B"]["KOSPI"] == "ready"
+        assert checked["B"]["KOSDAQ"] == ("not_ready" if i == 0 and partial else "ready")
+        assert checked["C_trigger"] == ("triggered" if i > 0 or first_move == 1030 else "not_triggered")
+    assert calls == ["KOSPI", "KOSDAQ"] * 3
     assert daily.run_prepared(manifest, output, now="2026-11-30T18:00:00+09:00",
                               operation_mode="morning")["status"] == "outside_morning_window"
 

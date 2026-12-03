@@ -120,7 +120,7 @@ def resolve_forecast_context(asof_date: Any, *, now: datetime | None = None,
             result.update(stage='morning', operation_mode='morning', asof_close_at=close.isoformat(),
                           prediction_cutoff=issued.isoformat(), scheduled_cutoff=scheduled.isoformat())
             if not morning_window_allowed(close, issued):
-                return {**result, 'status': 'blocked_issuance_window', 'reasons': ['before_scheduled_morning_or_sunday']}
+                return {**result, 'status': 'blocked_issuance_window', 'reasons': ['before_scheduled_morning']}
         elif issuance_protocol == 'after_close_daily_v1':
             from roboquant.index_forecast.postclose import historical_cutoff
             scheduled = historical_cutoff(closed.iloc[-1]['close_at'])

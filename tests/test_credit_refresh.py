@@ -16,8 +16,8 @@ from scripts.credit_refresh_gate import SLOTS, decide
         ("07:45", "2026-12-03T08:20:00+09:00", ("2026-12-02T07:30:00+09:00", "success"), True),
         ("07:45", "2026-12-03T07:48:00+09:00", ("unknown", "success"), True),
         ("07:45", "2026-12-03T06:00:00+09:00", None, False),
-        ("07:30", "2026-12-06T08:20:00+09:00", None, True),
-        ("07:30", "2026-12-07T08:20:00+09:00", None, False),
+        ("07:45", "2026-12-06T08:20:00+09:00", None, True),
+        ("07:30", "2026-12-06T08:20:00+09:00", None, False),
         ("18:30", "2026-12-03T18:31:00+09:00", None, True),
     ],
 )
@@ -55,7 +55,7 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
     cfd = next(s for s in steps if s.get("name") == "Refresh CFD charts for Pages")
     assert "refresh_hosted_cfd.sh" in cfd["run"] and "!= '07:45'" in cfd["if"]
     sec = next(s for s in steps if s.get("name") == "Check latest SEC institutional filings")
-    assert "'07:30'" in sec["if"] and sec["env"]["SEC_USER_AGENT"] == "${{ secrets.SEC_USER_AGENT }}"
+    assert "'manual'" in sec["if"] and sec["env"]["SEC_USER_AGENT"] == "${{ secrets.SEC_USER_AGENT }}"
     assert credit["jobs"]["deploy"]["uses"] == "./.github/workflows/github-pages.yml"
     assert credit["jobs"]["deploy"]["with"]["phase"] == "credit"
     commands = "\n".join(s.get("run", "") for s in steps)
@@ -70,3 +70,25 @@ def test_union_receipts_decide_retry_independent_of_legacy_freesis():
     assert not decide("07:45", timestamp, {"official_last_check": receipt})[0]
     assert decide("07:45", timestamp, {"last_primary_check": receipt,
                                         "official_last_check": {**receipt, "status": "failed"}})[0]
+
+
+def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
+    workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+    def load(name):
+        return yaml.load((workflows / name).read_bytes(), Loader=yaml.BaseLoader)
+
+    credit, morning = load("margin-credit.yml"), load("premarket-research-forecast.yml")
+    jobs = credit["jobs"]
+    check, recover = jobs["check_recovery"], jobs["recover_morning"]
+    assert check["permissions"] == {"actions": "read", "contents": "read", "pages": "read"}
+    assert "45 22 * * *" in check["if"] and "check_morning_recovery" in check["if"]
+    assert check["steps"][0]["with"]["fetch-depth"] == "0"
+    assert check["steps"][1]["run"].endswith("scripts/morning_recovery.py --backup-check")
+    assert recover["uses"] == "./.github/workflows/premarket-research-forecast.yml"
+    assert recover["with"] == {"mode": "morning", "recovery": "true"}
+    assert recover["needs"] == "check_recovery"
+    assert "github.event_name == 'schedule'" in recover["if"] and "github.run_attempt == '1'" in recover["if"]
+    assert all(f"outputs.action == '{action}'" in recover["if"] for action in ("run", "deploy"))
+    assert "inputs.recovery && format(" in morning["concurrency"]["group"]
+    assert jobs["credit"]["needs"] == "recover_morning" and "!cancelled()" in jobs["credit"]["if"]
+    assert "!inputs.check_morning_recovery" in jobs["credit"]["if"]

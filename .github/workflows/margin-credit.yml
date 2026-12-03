@@ -2,12 +2,15 @@ name: Official margin credit
 
 on:
   schedule:
-    # Sunday 07:30 KST. Monday–Saturday's primary runs in the morning market job.
-    - cron: "30 22 * * 6"
     # Daily 07:45 KST fallback and 18:30 KST on XKRX trading days.
     - cron: "45 22 * * *"
     - cron: "30 9 * * 1-5"
   workflow_dispatch:
+    inputs:
+      check_morning_recovery:
+        description: Check morning recovery receipts on this runner without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,8 +22,49 @@ concurrency:
   queue: max
 
 jobs:
+  check_recovery:
+    if: github.ref == 'refs/heads/master' && (github.event.schedule == '45 22 * * *' || inputs.check_morning_recovery)
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      action: ${{ steps.check.outputs.action }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check the daily recovery receipts
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MORNING_TRIGGER: ${{ inputs.check_morning_recovery && 'backup-check' || 'backup' }}
+          PYTHONPATH: src
+        run: python3 scripts/morning_recovery.py --backup-check
+
+  recover_morning:
+    needs: check_recovery
+    if: >-
+      github.event_name == 'schedule' && github.event.schedule == '45 22 * * *'
+      && github.run_attempt == '1' && (needs.check_recovery.outputs.action == 'run' || needs.check_recovery.outputs.action == 'deploy')
+    permissions:
+      contents: write
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/premarket-research-forecast.yml
+    secrets: inherit
+    with:
+      mode: morning
+      recovery: true
+
   credit:
-    if: github.ref == 'refs/heads/master'
+    needs: recover_morning
+    if: "!cancelled() && github.ref == 'refs/heads/master' && !inputs.check_morning_recovery"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -63,7 +107,7 @@ jobs:
         timeout-minutes: 3
         run: bash scripts/refresh_hosted_cfd.sh docs/data
       - name: Check latest SEC institutional filings
-        if: steps.collect.outcome == 'success' && (steps.gate.outputs.slot == '07:30' || steps.gate.outputs.slot == 'manual')
+        if: steps.collect.outcome == 'success' && steps.gate.outputs.slot == 'manual'
         timeout-minutes: 2
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
@@ -97,7 +141,7 @@ jobs:
 
   deploy:
     needs: credit
-    if: needs.credit.outputs.revision != ''
+    if: "!cancelled() && needs.credit.result == 'success' && needs.credit.outputs.revision != ''"
     permissions:
       contents: read
       pages: write

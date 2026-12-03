@@ -3,7 +3,7 @@
 import json
 import hashlib
 import math
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -89,10 +89,58 @@ def valid_pair(b, c):
     return not c["markets"] and (c["status"] != "not_triggered" or len(moves) == len(MARKETS) and not triggered)
 
 
-def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
-    """Describe only the validated B/C pair issued for this morning's Korean targets."""
+def morning_issue_clocks(b, c, *, prepared_at, checked_at, close_at, open_at, hosted):
+    """Validate an original issue against the target window, including an earlier morning."""
+    local = ZoneInfo("Asia/Seoul")
+    try:
+        prepared, checked, close, opening = (datetime.fromisoformat(str(value))
+            for value in (prepared_at, checked_at, close_at, open_at))
+        if any(clock.utcoffset() is None for clock in (prepared, checked, close, opening)):
+            return False
+        if not (prepared <= checked and prepared.astimezone(local).date() == checked.astimezone(local).date()):
+            return False
+        if any(b.get(key) != c.get(key) for key in ("run_id", "run_date", "prediction_cutoff", "generated_at", "issue_stage")):
+            return False
+        if b.get("issue_stage") != "premarket" or (hosted and (b.get("trigger") != "github_actions_cpu" or not b.get("run_id"))):
+            return False
+        cutoff = datetime.fromisoformat(b["prediction_cutoff"])
+        generated = datetime.fromisoformat(b["generated_at"])
+        if cutoff.utcoffset() is None or generated.utcoffset() is None:
+            return False
+        day = cutoff.astimezone(local)
+        return (close <= cutoff <= generated < opening and generated <= checked
+                and (cutoff == prepared or generated <= prepared)
+                and day.time() >= time(7, 30)
+                and day.date() == generated.astimezone(local).date() and day.date().isoformat() == b["run_date"])
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def daily_cpu_review_complete(review, inputs):
+    if not isinstance(review, dict) or not isinstance(inputs, dict):
+        return False
+    try:
+        prepared = datetime.fromisoformat(inputs["prepared_at"])
+        cutoff = datetime.fromisoformat(review["prediction_cutoff"])
+        targets = {(s["index_code"], s["asof_date"], s["target_date"]) for s in inputs["kr_sessions"]
+                   if s["stage"] == "morning" and s["status"] == "ready"}
+        if (prepared.utcoffset() is None or cutoff != prepared
+                or targets != {(m, review["asof_date"], review["target_date"]) for m in MARKETS}):
+            return False
+        c_status = {"triggered": "ready", "not_triggered": "not_triggered"}.get(review["C_trigger"])
+        return (c_status is not None and review["B"] == dict.fromkeys(MARKETS, "ready")
+                and review["C"] == dict.fromkeys(MARKETS, c_status))
+    except (KeyError, ValueError, TypeError):
+        return False
+
+
+def morning_cpu_evaluation(directory, inputs, checked_at, outcome, operation_result=None):
+    """Verify both current target slots, retaining original issue clocks across daily reviews."""
     result = {"B": "not_ready", "C": "not_ready", "step": outcome, "payload_checksums": {}}
-    if outcome != "success" or inputs.get("status") != "ready":
+    if operation_result is not None:
+        result["operation"] = operation_result
+    if (outcome != "success" or inputs.get("status") != "ready"
+            or operation_result not in {None, "published", "already_published"}):
         return result
     paths = [Path(directory) / name for name in (B_FILE, C_FILE)]
     b, c = map(read_payload, paths)
@@ -100,24 +148,13 @@ def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
         return result
     targets = {row["index_code"]: (row.get("asof_date"), row.get("target_date")) for row in inputs.get("kr_sessions", [])
                if row.get("stage") == "morning" and row.get("status") == "ready"}
-    checked = datetime.fromisoformat(checked_at)
-    day = checked.astimezone(ZoneInfo("Asia/Seoul")).date()
     if set(targets) != set(MARKETS) or set(targets.values()) != {(b["asof_date"], b["target_date"])}:
         return result
-    for payload in (b, c):
-        if (payload.get("issue_stage") != "premarket" or payload.get("run_date") != day.isoformat()
-                or payload.get("trigger") != "github_actions_cpu" or not payload.get("run_id")):
-            return result
-        try:
-            generated = datetime.fromisoformat(payload["generated_at"])
-            cutoff = datetime.fromisoformat(payload["prediction_cutoff"])
-            if (cutoff != datetime.fromisoformat(inputs["prepared_at"])
-                    or not cutoff <= generated <= checked or cutoff.astimezone(ZoneInfo("Asia/Seoul")).date() != day
-                    or generated.astimezone(ZoneInfo("Asia/Seoul")).date() != day):
-                return result
-        except (KeyError, TypeError, ValueError):
-            return result
-    if b["run_id"] != c["run_id"] or b["prediction_cutoff"] != c["prediction_cutoff"]:
+    from roboquant.index_forecast.reliable_inputs import session_schedule
+    schedule, _ = session_schedule(b["asof_date"], b["target_date"])
+    if (len(schedule) != 2 or list(schedule["date"]) != [b["asof_date"], b["target_date"]]
+            or not morning_issue_clocks(b, c, prepared_at=inputs.get("prepared_at"), checked_at=checked_at,
+                        close_at=schedule.iloc[0].close_at, open_at=schedule.iloc[-1].open_at, hosted=True)):
         return result
     for model, payload in (("B", b), ("C", c)):
         live_markets = {row["market"] for row in payload["markets"]
@@ -129,6 +166,7 @@ def morning_cpu_evaluation(directory, inputs, checked_at, outcome):
             result[model] = "ready"
         elif live_markets:
             result[model] = "partial"
-    result.update(run_id=b["run_id"], target_date=b["target_date"],
+    result.update(run_id=b["run_id"], run_date=b["run_date"], issued_at=b["generated_at"],
+                  prediction_cutoff=b["prediction_cutoff"], target_date=b["target_date"],
                   payload_checksums={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths})
     return result

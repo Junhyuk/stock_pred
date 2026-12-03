@@ -9,14 +9,17 @@ import os
 import re
 import subprocess
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time as clock_time
 from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from roboquant.research_publication import korean_model_a_records, morning_model_a_complete, verified_documents
+from roboquant.research_publication import (
+    collectors_complete, korean_model_a_records, morning_model_a_complete, source_checks_complete, verified_documents,
+)
 
 KST = ZoneInfo('Asia/Seoul')
 STATUS = 'docs/data/automation_status.json'
@@ -32,6 +35,13 @@ def complete(status, day, repository):
     if not isinstance(status, dict) or (
         status.get('mode') != 'morning' or status.get('allowed') is not True
         or status.get('kst_date') != day
+        or ('morning_models_complete' in status and status['morning_models_complete'] is not True)
+    ):
+        return False
+    if 'morning_collectors' in status and (
+        not collectors_complete(status['morning_collectors'])
+        or ('morning_benchmark_check' in status and (status['morning_benchmark_check'] or {}).get('step') != 'success')
+        or not source_checks_complete(status.get('morning_source_checks'))
     ):
         return False
     inputs = status.get('inputs') or {}
@@ -67,10 +77,10 @@ def completed_revision(day, repository):
     for line in changes.splitlines():
         revision, author, subject, marker = line.split('\t', 3)
         if author == BOT_EMAIL and subject == FINAL_SUBJECT and marker in ('', day):
-            status = json.loads(git('show', f'{revision}:{STATUS}'))
-            if not complete(status, day, repository):
-                continue
             try:
+                status = json.loads(git('show', f'{revision}:{STATUS}'))
+                if not complete(status, day, repository):
+                    continue
                 # Read exact bytes (including trailing newline) from the same committed tree.
                 def read(name):
                     return subprocess.check_output(['git', 'show', f'{revision}:docs/data/{name}'], stderr=subprocess.DEVNULL)
@@ -134,16 +144,89 @@ def decide(now, repository, get_live):
         return {'action': 'run', 'revision': '', 'kst_date': day}
     tip = git('rev-parse', 'HEAD')
     live = get_live()
+    reviewed = (STATUS, 'docs/data/reliable_publication.json', 'docs/data/reliable_index_forecast.json',
+                'docs/data/reliable_validation_report.json', 'docs/data/reliable_model_card.json',
+                'docs/data/model_b_forecast.json', 'docs/data/model_c_forecast.json')
     if live is not None and ancestor(forecast, live):
-        return {'action': 'skip', 'revision': '', 'kst_date': day, 'verified_revision': live}
-    if live is None or ancestor(live, tip):
-        return {'action': 'deploy', 'revision': tip, 'kst_date': day}
-    raise RuntimeError('Live Pages revision diverges from the checked-out master')
+        result = {'action': 'skip', 'revision': '', 'kst_date': day, 'verified_revision': live}
+        if git('diff', '--name-only', forecast, live, '--', *reviewed):
+            result.update(reason='newer_live_release_replaced_morning_files', forecast_revision=forecast)
+        return result
+    # Later app or credit updates can be included. A replaced morning report cannot.
+    changed = git('diff', '--name-only', forecast, tip, '--', *reviewed)
+    candidate = forecast if changed else tip
+    if live is None or ancestor(live, candidate):
+        return {'action': 'deploy', 'revision': candidate, 'kst_date': day}
+    raise RuntimeError('Live Pages revision diverges from the reviewed recovery revision')
+
+
+def local_clock(stamp):
+    parsed = datetime.fromisoformat(stamp)
+    if parsed.utcoffset() is None:
+        raise ValueError('Actions timestamps require a timezone')
+    return parsed.astimezone(KST)
+
+
+def daily_market_jobs(api, workflow, now, *, backup=False):
+    """A skipped Actions job has a started_at too. Require a real runner assignment."""
+    local = now.astimezone(KST)
+    start = datetime.combine(local.date(), clock_time.min, KST)
+    params = {'branch': 'master', 'created': f'{start.isoformat()}..{local.isoformat(timespec="seconds")}',
+              'per_page': 100}
+    if backup:
+        params['event'] = 'schedule'
+    page = 1
+    while True:
+        query = urlencode({**params, 'page': page})
+        runs = api(f'actions/workflows/{workflow}/runs?{query}')['workflow_runs']
+        for run in runs:
+            if (run['head_branch'] != 'master' or run['event'] not in ('schedule', 'workflow_dispatch')
+                    or local_clock(run['created_at']).date() != local.date()
+                    or (backup and run['event'] != 'schedule')):
+                continue
+            # An operator rerunning credit must not erase the first attempt's recovery evidence.
+            attempt = 1 if backup else run['run_attempt']
+            jobs = api(f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100")['jobs']
+            job_name = 'recover_morning / market_data' if backup else 'market_data'
+            for job in jobs:
+                if (job['name'] != job_name or not job.get('runner_id') or not job.get('started_at')
+                        or job.get('conclusion') == 'skipped' or local_clock(job['started_at']).date() != local.date()):
+                    continue
+                yield run, job
+        if len(runs) < params['per_page']:
+            break
+        page += 1
+
+
+def backup_decision(now, repository, get_live, api, run_id, attempt):
+    day = now.astimezone(KST).date().isoformat()
+    result = {'action': 'skip', 'revision': '', 'kst_date': day}
+    if attempt != '1':
+        return {**result, 'reason': 'backup_attempt_already_consumed'}
+    if local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day:
+        return {**result, 'reason': 'original_schedule_is_from_another_kst_date'}
+    if now.astimezone(KST).time() < clock_time(7, 45):
+        return {**result, 'reason': 'before_0745_kst'}
+    for run, job in daily_market_jobs(api, 'premarket-research-forecast.yml', now):
+        line = (f"Morning run {run['id']} · {run['event']} · market_data "
+                f"{local_clock(job['started_at']):%F %T} KST · {job['conclusion'] or job['status']} · "
+                f"workflow {run.get('conclusion') or run['status']}")
+        print(line)
+        if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+            with Path(summary).open('a') as stream:
+                stream.write(line + '\n\n')
+        if run['status'] != 'completed':
+            return {**result, 'reason': 'morning_run_active', 'related_run_id': str(run['id'])}
+    for run, job in daily_market_jobs(api, 'margin-credit.yml', now, backup=True):
+        if str(run['id']) != run_id:
+            return {**result, 'reason': 'backup_already_started', 'related_run_id': str(run['id'])}
+    return decide(now, repository, get_live)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pages-url', help='Override the Pages site URL from the repository API')
+    parser.add_argument('--backup-check', action='store_true', help='Check the 07:45 schedule and prior runner jobs')
     args = parser.parse_args()
     repository = os.environ['GITHUB_REPOSITORY']
 
@@ -157,10 +240,25 @@ def main():
             pages_url = site['html_url']
         return live_revision(pages_url)
 
-    result = decide(datetime.now(UTC), repository, get_live)
+    def api(path):
+        return read_json(f'https://api.github.com/repos/{repository}/{path}',
+                         headers={'Authorization': f'Bearer {os.environ["GH_TOKEN"]}'})
+
+    now = datetime.now(UTC)
+    trigger = os.environ.get('MORNING_TRIGGER', 'manual')
+    run_id = os.environ.get('GITHUB_RUN_ID', '')
+    attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '1')
+    day = now.astimezone(KST).date().isoformat()
+    if args.backup_check:
+        result = backup_decision(now, repository, get_live, api, run_id, attempt)
+    elif run_id and trigger in ('primary', 'backup') and (
+            (trigger == 'backup' and attempt != '1')
+            or local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day):
+        result = {'action': 'skip', 'revision': '', 'kst_date': day, 'reason': 'stale_schedule_or_backup_rerun'}
+    else:
+        result = decide(now, repository, get_live)
     print(json.dumps(result))
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
-        trigger = os.environ.get('MORNING_TRIGGER', 'manual')
         reasons = {
             'run': 'No completed morning publication was found for this KST date.',
             'skip': f"The live Pages revision `{result.get('verified_revision', '')}` includes the completed morning publication.",
@@ -168,8 +266,14 @@ def main():
         }
         with Path(summary).open('a') as stream:
             stream.write(f"Morning recovery · {result['kst_date']} KST · {trigger} · **{result['action']}**\n\n")
-            stream.write(reasons[result['action']] + '\n\n')
-            stream.write(f"예약 시각 {result['kst_date']} 07:30 KST · 트리거 {trigger} · "
+            stream.write((result.get('reason') or reasons[result['action']]) + '\n\n')
+            if result.get('forecast_revision'):
+                stream.write(f"Morning revision `{result['forecast_revision']}`, current live revision "
+                             f"`{result['verified_revision']}`\n\n")
+            if related := result.get('related_run_id'):
+                stream.write(f"Actions run {related}\n\n")
+            slot = '07:45' if trigger.startswith('backup') else '07:30'
+            stream.write(f"예약 시각 {result['kst_date']} {slot} KST · 트리거 {trigger} · "
                          f"러너 확인 {datetime.now(KST):%Y-%m-%d %H:%M:%S} KST\n")
             if started := os.environ.get('JOB_STARTED_AT'):
                 stamp = datetime.fromisoformat(started).astimezone(KST)

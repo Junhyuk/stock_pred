@@ -8,8 +8,20 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 KR_MARKETS = frozenset({'KOSPI', 'KOSDAQ'})
+US_MARKETS = frozenset({'US_SPX', 'US_NASDAQ'})
 PROTOCOL = 'after_close_daily_v1'
 MODEL_A_BASIS = 'calibrated_live_model_a_v1'
+
+
+def collectors_complete(outcomes):
+    names = {'overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
+             'unofficial_numerics', 'market_history', 'cfd', 'sec'}
+    return isinstance(outcomes, dict) and outcomes.keys() == names and all(v == 'success' for v in outcomes.values())
+
+
+def source_checks_complete(checks):
+    return (isinstance(checks, dict) and checks.keys() == {'overseas_prices', 'market_indicators', 'cfd', 'sec'}
+            and all(value == 'verified' for value in checks.values()))
 
 
 def _clock(value):
@@ -52,14 +64,14 @@ def calibrated(forecast):
             and 0 <= forecast['p_up'] <= 1)
 
 
-def korean_model_a_records(payload, checked_at):
+def live_model_a_records(payload, checked_at, markets):
     """The caller must verify the receipt. Carried rows keep their original issue identity."""
     records = []
     if payload.get('issuance_protocol') != PROTOCOL:
         return records
     for row in payload.get('markets', []):
         primary = row.get('forecast')
-        if (row.get('market') not in KR_MARKETS or not calibrated(primary)
+        if (row.get('market') not in markets or not calibrated(primary)
                 or primary.get('fit_provenance') != 'live_captured' or not primary.get('fit_artifact_hash')):
             continue
         low, high = primary.get('range_low'), primary.get('range_high')
@@ -85,6 +97,44 @@ def korean_model_a_records(payload, checked_at):
             record['operation_mode'] = 'morning'
         records.append(record)
     return records
+
+
+def korean_model_a_records(payload, checked_at):
+    return live_model_a_records(payload, checked_at, KR_MARKETS)
+
+
+def morning_market_assessments(inputs, records, checked_at, outcomes):
+    """Record the result for each eligible market separately from its original publication."""
+    checked = _clock(checked_at)
+    prepared = _clock(inputs['prepared_at']) if inputs.get('prepared_at') else None
+    current = (inputs.get('status') == 'ready' and prepared and prepared <= checked and
+               prepared.astimezone(ZoneInfo('Asia/Seoul')).date() == checked.astimezone(ZoneInfo('Asia/Seoul')).date())
+    targets = {}
+    if current:
+        targets.update(inputs.get('us_targets') or {})
+        targets.update({s['index_code']: s['target_date'] for s in inputs.get('kr_sessions', [])
+                        if s.get('stage') == 'morning' and s.get('status') == 'ready'})
+    completed = {(r['market'], r['target_date']): r for r in records
+                 if r.get('operation_mode') == 'morning' and r.get('completion_basis') == MODEL_A_BASIS
+                 and _clock(r['publication_checked_at']) <= checked}
+    assessments = {}
+    for market in sorted(KR_MARKETS | US_MARKETS):
+        target = targets.get(market)
+        outcome = outcomes['us' if market in US_MARKETS else 'kr']
+        record = completed.get((market, target))
+        entry = {'target_date': target}
+        if record:
+            issued = _clock(record['publication_checked_at'])
+            entry.update(status='issued' if issued >= prepared and outcome == 'success' else 'reused',
+                         forecast_id=record['forecast_id'], run_id=record['run_id'], issued_at=record['publication_checked_at'])
+        elif outcome == 'failure':
+            entry['status'] = 'failed'
+        elif target and outcome == 'success':
+            entry['status'] = 'evaluated_not_ready'
+        else:
+            entry['status'] = 'ineligible'
+        assessments[market] = entry
+    return assessments
 
 
 def morning_model_a_complete(inputs, records, checked_at):

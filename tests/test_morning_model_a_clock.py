@@ -21,23 +21,25 @@ def local(value):
     ('2026-11-26T15:30:00', '2026-11-27T07:30:00'),
     ('2026-11-27T15:30:00', '2026-11-28T07:30:00'),
     ('2026-11-28T06:00:00', '2026-11-28T07:30:00'),
-    ('2026-11-28T15:30:00', '2026-11-30T07:30:00'),
+    ('2026-11-28T15:30:00', '2026-11-29T07:30:00'),
 ])
 def test_first_morning_capture_clock_handles_friday_saturday_and_us_close(close, want):
     assert postclose.morning_cutoff(local(close)) == pd.Timestamp(local(want))
 
 
-def test_morning_capture_only_on_first_scheduled_date():
+def test_morning_capture_can_recover_before_target_open():
     anchor = local('2026-11-27T15:30:00')
-    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:29:59'))
-    assert postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:33:00'))
-    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-30T07:33:00'))
+    deadline = local('2026-11-30T09:00:00')
+    assert not postclose.morning_fit_capture_allowed(anchor, local('2026-11-28T07:29:59'), deadline)
+    for day in ('28', '29', '30'):
+        assert postclose.morning_fit_capture_allowed(anchor, local(f'2026-11-{day}T07:33:00'), deadline)
+    assert not postclose.morning_fit_capture_allowed(anchor, deadline, deadline)
 
 
 @pytest.mark.parametrize(('asof', 'now', 'expected', 'target'), [
     ('2026-11-27', '2026-11-28T07:29:59', 'blocked_issuance_window', '2026-11-30'),
     ('2026-11-27', '2026-11-28T07:33:00', 'ready', '2026-11-30'),
-    ('2026-11-27', '2026-11-29T07:33:00', 'blocked_issuance_window', '2026-11-30'),
+    ('2026-11-27', '2026-11-29T07:33:00', 'ready', '2026-11-30'),
     ('2026-11-27', '2026-11-30T07:33:00', 'ready', '2026-11-30'),
     ('2026-11-27', '2026-11-30T09:00:00', 'blocked_issuance_deadline', '2026-11-30'),
     ('2026-11-26', '2026-11-28T07:33:00', 'blocked_stale_input', None),
@@ -205,3 +207,55 @@ def test_unsigned_config_cannot_override_prepared_operation_mode(monkeypatch, tm
                            sqlite=None, us_observations=None, economic_sqlite=None, fit_state_dir=None)
     config = postclose.prepared_config(args, {'operation_mode': 'morning'})
     assert config.get('operation_mode') != 'morning'
+
+
+def test_sunday_reviews_original_us_primary_and_retries_reference_only_market(tmp_path):
+    import hashlib
+    import json
+    from roboquant.research_publication import US_MARKETS, morning_market_assessments
+
+    issued = '2026-11-27T22:44:00Z'
+    saturday = '2026-11-27T22:34:00Z'
+    sunday = '2026-11-28T22:36:00Z'
+    target = '2026-11-30'
+    live = {'status': 'research_candidate', 'calibration_ready': True, 'fit_provenance': 'live_captured',
+            'fit_artifact_hash': 'fit', 'range_low': -.01, 'range_high': .02, 'p_up': .53, 'expected_return': .002,
+            'target_date': target}
+    markets = []
+    for market in sorted(US_MARKETS):
+        identity = market + '-first'
+        context = {'stage': 'morning', 'status': 'ready', 'target_date': target, 'prediction_cutoff': saturday,
+                   'issuance_deadline': '2026-11-30T14:30:00Z'}
+        row = {'market': market, 'context': context, 'forecast_id': identity,
+               'incumbent_reference': {**live, 'fit_provenance': 'retrospective'}}
+        row['forecast'] = {**live, 'forecast_id': identity} if market == 'US_SPX' else {'status': 'not_ready'}
+        markets.append(row)
+    # A verified carried card must retain the original publication, not the newer wrapper.
+    spx = next(row for row in markets if row['market'] == 'US_SPX')
+    spx.update(carried_forward=True, source_run_id='saturday-first')
+    spx['context']['issued_at'] = issued
+    us = tmp_path / 'us'
+    us.mkdir()
+    receipt = {'schema_version': 'reliable_publication_v1', 'run_id': 'saturday-retry', 'replay': False,
+               'status': 'research_only', 'publication_checked_at': '2026-11-27T22:52:00Z', 'payload_checksums': {}}
+    for name in ['reliable_index_forecast.json', 'reliable_validation_report.json', 'reliable_model_card.json']:
+        payload = {'run_id': receipt['run_id']}
+        if name == 'reliable_index_forecast.json':
+            payload.update(issuance_protocol=PROTOCOL, markets=markets, replay=False)
+        raw = json.dumps(payload).encode()
+        (us / name).write_bytes(raw)
+        receipt['payload_checksums'][name] = hashlib.sha256(raw).hexdigest()
+    (us / 'reliable_publication.json').write_text(json.dumps(receipt))
+    records = postclose.verified_completion_records(tmp_path)
+    targets = dict.fromkeys(US_MARKETS, target)
+    legacy = dict(issuance_protocol=PROTOCOL, operation_mode='morning', market='US_NASDAQ', target_date=target)
+    assert postclose.pending_markets(targets, [*records, legacy], operation_mode='morning') == ['US_NASDAQ']
+    contexts = {row['market']: row['context'] for row in markets}
+    assert set(postclose.pending_morning_contexts(contexts, postclose.verified_latest(us), US_MARKETS)) == {'US_NASDAQ'}
+    inputs = {'status': 'ready', 'prepared_at': sunday, 'us_targets': targets}
+    status = morning_market_assessments(inputs, records, '2026-11-28T22:40:00Z', {'us': 'success', 'kr': 'skipped'})
+    assert status['US_SPX'] == {'target_date': target, 'status': 'reused', 'forecast_id': 'US_SPX-first',
+                                'run_id': 'saturday-first', 'issued_at': issued}
+    assert status['US_NASDAQ']['status'] == 'evaluated_not_ready' and status['KOSPI']['status'] == 'ineligible'
+    (us / 'reliable_validation_report.json').write_text('{}')
+    assert postclose.verified_completion_records(tmp_path) == []

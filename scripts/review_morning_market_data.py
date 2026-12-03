@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 DATA = Path("docs/data")
 PRICES = "overseas-market-prices.json"
@@ -37,6 +38,44 @@ def verify(name, old, new):
             raise ValueError(f"{name} {field} would regress")
 
 
+def source_checks(directory, now):
+    """Distinguish a provider reply on this check date from a preserved chart."""
+    kst = ZoneInfo("Asia/Seoul")
+    def read(name):
+        return json.loads((directory / name).read_bytes())
+
+    def today(stamp):
+        if not stamp:
+            return False
+        value = datetime.fromisoformat(stamp)
+        return value.utcoffset() is not None and value <= now and value.astimezone(kst).date() == now.astimezone(kst).date()
+
+    def coverage(results):
+        return "verified" if all(results) else "partial" if any(results) else "retained"
+
+    prices = read(PRICES)
+    rates = read("market_indicators_status.json")
+    credit = read("margin_credit_chart.json").get("official_last_check") or {}
+    cfd = read("cfd_status.json")
+    holdings = read("overseas-institutional-holdings.json")
+    checks = holdings.get("manager_checks", {})
+    filing_day = now.astimezone(ZoneInfo("America/New_York")).date().isoformat()
+    routes = cfd.get("input_sources") or {}
+    return {
+        "overseas_prices": coverage([today(prices.get("checked_at")) and
+            prices["instruments"].get(symbol, {}).get("status") == "ready" for symbol in ("SKHY", "KORU")]),
+        "market_indicators": coverage([today(credit.get("checked_at")) and credit.get("source_available") is True
+            and credit.get("status") == "success" and credit.get("coverage") == "full",
+            *(today(rates.get("checked_at")) and rates["sources"].get(name, {}).get("status") == "ready"
+              for name in ("kr_yields", "us_yields"))]),
+        "cfd": coverage([today(cfd.get("checked_at")) and (routes.get(name) == "direct" or
+            (routes.get(name) == "local_receipt" and today(cfd.get("fallback_checked_at"))))
+            for name in ("board", "domestic", "with_margin", "without_margin")]),
+        "sec": coverage([r.get("status") == "ready" and r.get("as_of") == filing_day for r in checks.values()]
+                        + [False] * max(0, 6 - len(checks))),
+    }
+
+
 def review(phase):
     paths = [str(DATA / name) for name in MARKET_FILES]
     if phase == "forecast":
@@ -55,5 +94,9 @@ def review(phase):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("market", "forecast"))
-    review(parser.parse_args().phase)
+    parser.add_argument("phase", choices=("market", "forecast", "sources"))
+    phase = parser.parse_args().phase
+    if phase == "sources":
+        print(json.dumps(source_checks(DATA, datetime.now(UTC)), separators=(",", ":")))
+    else:
+        review(phase)

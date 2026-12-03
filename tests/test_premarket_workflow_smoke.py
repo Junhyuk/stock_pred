@@ -14,18 +14,18 @@ WORKFLOW = ROOT / ".github" / "workflows" / "premarket-research-forecast.yml"
 PUSH_FORECAST = ROOT / "scripts" / "push_forecast_commit.sh"
 
 
-def test_only_scheduled_forecast_runs_at_0730_kst_monday_through_saturday():
+def test_only_scheduled_forecast_runs_at_0730_kst_every_day():
     text = WORKFLOW.read_text(encoding="utf-8")
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
     schedules = [entry["cron"] for entry in workflow["on"]["schedule"]]
-    assert schedules == ["30 22 * * 0-5"]
+    assert schedules == ["30 22 * * *"]
     for path in WORKFLOW.parent.iterdir():
         if path not in (WORKFLOW, WORKFLOW.with_name("margin-credit.yml")) and path.suffix in {".yml", ".yaml"}:
             assert "schedule" not in yaml.load(path.read_text(), Loader=yaml.BaseLoader)["on"], path.name
     minute, hour = map(int, schedules[0].split()[:2])
     sunday = datetime(2026, 11, 22, hour, minute, tzinfo=UTC)
-    local = [(sunday + timedelta(days=day)).astimezone(ZoneInfo("Asia/Seoul")) for day in range(6)]
-    assert [stamp.weekday() for stamp in local] == [0, 1, 2, 3, 4, 5]
+    local = [(sunday + timedelta(days=day)).astimezone(ZoneInfo("Asia/Seoul")) for day in range(7)]
+    assert [stamp.weekday() for stamp in local] == list(range(7))
     assert {(stamp.hour, stamp.minute) for stamp in local} == {(7, 30)}
     assert text.index('--phase freeze') < text.index('--phase wait') < text.index('--phase inputs')
     assert "steps.operation.outputs.mode == 'daily'\n        run: python scripts/accuracy_operation.py --phase wait --mode daily" in text

@@ -44,7 +44,7 @@ def test_kst_weekend_exclusion_applies_to_operational_modes(utc, allowed):
 @pytest.mark.parametrize('clock,allowed', [
     ('2026-11-27T08:00:00+09:00', True),
     ('2026-11-28T08:00:00+09:00', True),
-    ('2026-11-29T08:00:00+09:00', False),
+    ('2026-11-29T08:00:00+09:00', True),
     ('2026-11-30T07:29:59+09:00', False),
     ('2026-11-30T07:30:00+09:00', True),
 ])
@@ -125,7 +125,7 @@ def test_workflow_has_one_morning_schedule_validation_and_encrypted_only_cache()
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / '.github/workflows/premarket-research-forecast.yml').read_text())
     trigger = workflow.get('on', workflow.get(True))
-    assert {item['cron'] for item in trigger['schedule']} == {'30 22 * * 0-5'}
+    assert {item['cron'] for item in trigger['schedule']} == {'30 22 * * *'}
     assert 'validate' in trigger['workflow_dispatch']['inputs']['mode']['options']
     for job in workflow['jobs'].values():
         if 'uses' in job:
@@ -136,8 +136,8 @@ def test_workflow_has_one_morning_schedule_validation_and_encrypted_only_cache()
         if isinstance(cap, str):
             import re
             limits = [int(value) for pair in re.findall(r'&& (\d+)|\|\| (\d+)', cap) for value in pair if value]
-            # 4 is the bounded indicators-only validation; 6/10/25 are prepare, validate and the rest.
-            assert sorted(limits) == [4, 6, 10, 25]
+            # 7 is the bounded indicators-only validation; 6/10/25 are prepare, validate and the rest.
+            assert sorted(limits) == [6, 7, 10, 25]
             assert "inputs.mode == 'prepare'" in cap and "inputs.mode == 'validate'" in cap
         else:
             assert cap <= 25

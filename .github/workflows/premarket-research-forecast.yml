@@ -2,8 +2,16 @@ name: Morning research forecast
 
 on:
   schedule:
-    # Monday–Saturday at 07:30 in Seoul. Manual morning retries check the same receipt.
-    - cron: "30 22 * * 0-5"
+    # Every calendar day at 07:30 KST.
+    - cron: "30 22 * * *"
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        required: true
+      recovery:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       mode:
@@ -23,7 +31,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.mode == 'preview' && 'bc-preview' || 'premarket-research-forecast' }}
+  # The 07:45 caller already holds the shared publication lock.
+  group: ${{ inputs.recovery && format('morning-recovery-{0}', github.run_id) || inputs.mode == 'preview' && 'bc-preview' || 'premarket-research-forecast' }}
   cancel-in-progress: false
   queue: max
 
@@ -37,6 +46,8 @@ jobs:
       actions: read
       pages: read
     outputs:
+      collectors: ${{ steps.observations.outputs.collectors }}
+      source_checks: ${{ steps.observations.outputs.source_checks }}
       recovery_revision: ${{ steps.recovery.outputs.action == 'deploy' && steps.recovery.outputs.revision || '' }}
       revision: ${{ steps.publish.outputs.revision }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
@@ -55,11 +66,11 @@ jobs:
       - name: Check morning publication
         id: recovery
         env:
-          MORNING_TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
+          MORNING_TRIGGER: ${{ inputs.recovery && 'backup' || github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           JOB_STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
-            --jq '.jobs[] | select(.name == "market_data") | .started_at') || JOB_STARTED_AT=''
+            --jq '.jobs[] | select(.name == "market_data" or .name == "recover_morning / market_data") | .started_at') || JOB_STARTED_AT=''
           JOB_STARTED_AT="$JOB_STARTED_AT" python3 scripts/morning_recovery.py
       - name: Setup Python
         if: steps.recovery.outputs.action == 'run'
@@ -89,11 +100,13 @@ jobs:
           FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
         run: python scripts/accuracy_operation.py --phase cache-open --mode morning
       - name: Collect SKHY and KORU closing prices
+        id: overseas_prices
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 1
         continue-on-error: true
         run: python scripts/export_overseas_market_prices.py --output docs/data/overseas-market-prices.json
       - name: Collect bounded market indicators
+        id: market_indicators
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 1
         continue-on-error: true
@@ -102,6 +115,7 @@ jobs:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
         run: python scripts/collect_market_indicators.py --output-dir docs/data --sqlite data/processed/robo_session_inputs.sqlite --credit-slot 07:30
       - name: Collect official Korean index and derivative observations
+        id: fsc_context
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
         continue-on-error: true
@@ -110,6 +124,7 @@ jobs:
         run: python scripts/collect_fsc_market_context.py | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
       - name: Refresh financial sector derivative statistics
+        id: derivative_statistics
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
         continue-on-error: true
@@ -117,11 +132,13 @@ jobs:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
         run: python scripts/collect_derivative_sector_statistics.py
       - name: Collect unofficial market numerics
+        id: unofficial_numerics
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
         continue-on-error: true
         run: python scripts/collect_unofficial_numerics.py --output docs/data/unofficial_numerics.json
       - name: Refresh public market chart history
+        id: market_history
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
         continue-on-error: true
@@ -131,11 +148,13 @@ jobs:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
         run: python scripts/collect_market_chart_history.py --sqlite "$CHART_SQLITE" --output docs/data/market-chart-history.json
       - name: Refresh CFD charts for Pages
+        id: cfd
         continue-on-error: true
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 3
         run: bash scripts/refresh_hosted_cfd.sh docs/data
       - name: Check latest SEC institutional filings
+        id: sec
         continue-on-error: true
         if: steps.operation.outputs.collect == 'true'
         timeout-minutes: 2
@@ -148,8 +167,24 @@ jobs:
           python scripts/export_market_indicator_catalog.py --data-dir docs/data
           python scripts/export_market_indicator_sqlite.py --data-dir docs/data --output-dir "$RUNNER_TEMP/verified-market"
       - name: Record indicator observation dates
+        id: observations
+        env:
+          COLLECTORS: |
+            {"overseas_prices":"${{ steps.overseas_prices.outcome }}",
+             "market_indicators":"${{ steps.market_indicators.outcome }}",
+             "fsc_context":"${{ steps.fsc_context.outcome }}",
+             "derivative_statistics":"${{ steps.derivative_statistics.outcome }}",
+             "unofficial_numerics":"${{ steps.unofficial_numerics.outcome }}",
+             "market_history":"${{ steps.market_history.outcome }}",
+             "cfd":"${{ steps.cfd.outcome }}",
+             "sec":"${{ steps.sec.outcome }}"}
         if: steps.operation.outputs.collect == 'true'
         run: |
+          echo "collectors=$(jq -c . <<< "$COLLECTORS")" >> "$GITHUB_OUTPUT"
+          jq -c . <<< "$COLLECTORS" >> "$GITHUB_STEP_SUMMARY"
+          sources=$(python scripts/review_morning_market_data.py sources)
+          echo "source_checks=$sources" >> "$GITHUB_OUTPUT"
+          echo "$sources" >> "$GITHUB_STEP_SUMMARY"
           {
             echo '### 시장 지표 수집'
             echo
@@ -211,6 +246,7 @@ jobs:
     if: >-
       !cancelled() && inputs.mode != 'preview' && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
       && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
+      && (!inputs.recovery || github.run_attempt == '1')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 7 || inputs.mode == 'validate' && 10 || 25 }}
     permissions:
@@ -366,6 +402,7 @@ jobs:
           MKL_NUM_THREADS: 1
         run: python scripts/run_bc_cpu_afterclose.py --prepared-manifest "${{ steps.prices.outputs.prepared_manifest }}" --operation-mode "${{ steps.operation.outputs.mode }}"
       - name: Forecast KOSPI 200 and KOSDAQ 150 before the Korean open
+        id: benchmark_review
         if: steps.operation.outputs.mode == 'morning' && steps.operation.outputs.allowed == 'true'
         continue-on-error: true
         timeout-minutes: 1
@@ -374,7 +411,10 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
           MKL_NUM_THREADS: "1"
           BENCHMARK_US_CSV: ${{ steps.refresh.outputs.us_csv }}
-        run: python scripts/run_benchmark_forecasts.py predict --confirm-public --us-csv "$BENCHMARK_US_CSV"
+        run: |
+          python scripts/run_benchmark_forecasts.py predict --confirm-public --us-csv "$BENCHMARK_US_CSV" > "$RUNNER_TEMP/benchmark-review.json"
+          review=$(jq -c '{status, target_date, markets: (.markets // {})}' "$RUNNER_TEMP/benchmark-review.json")
+          echo "review=$review" >> "$GITHUB_OUTPUT"
       - name: Korea research forecast
         id: kr_forecast
         continue-on-error: ${{ steps.operation.outputs.frozen_forecast == 'true' }}
@@ -551,7 +591,7 @@ jobs:
           jq '{as_of,status,manager_checks}' "$work/overseas-institutional-holdings.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Validate scheduled morning clocks and two-stage publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
-        run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py
+        run: python -m pytest -q tests/test_kr_fit_compatibility.py tests/test_morning_model_a_clock.py tests/test_benchmark_issue.py tests/test_bc_morning.py tests/test_bc_cpu_afterclose.py tests/test_morning_market_release.py tests/test_bc_preview.py tests/test_morning_recovery.py tests/test_live_market_release.py tests/test_credit_refresh.py
       - name: Validate without publication
         if: steps.operation.outputs.mode == 'validate' && !inputs.indicators_only
         run: |
@@ -594,8 +634,15 @@ jobs:
           if-no-files-found: warn
       - name: Record operational state
         id: operational_status
+        env:
+          MORNING_COLLECTORS: ${{ needs.market_data.outputs.collectors }}
+          MORNING_SOURCE_CHECKS: ${{ needs.market_data.outputs.source_checks }}
+          BENCHMARK_STEP: ${{ steps.benchmark_review.outcome }}
+          BENCHMARK_REVIEW: ${{ steps.benchmark_review.outputs.review }}
+          BC_RESULT: ${{ steps.bc_cpu.outputs.status }}
+          BC_REVIEW: ${{ steps.bc_cpu.outputs.review }}
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
-        run: python scripts/accuracy_operation.py --phase status --mode "${{ steps.operation.outputs.mode }}" --kr-outcome "${{ steps.kr_forecast.outcome }}" --us-outcome "${{ steps.us_forecast.outcome }}" --bc-outcome "${{ steps.bc_cpu.outcome }}" --reason "${{ steps.prices.outputs.reason || 'completed' }}"
+        run: python scripts/accuracy_operation.py --phase status --mode "${{ steps.operation.outputs.mode }}" --kr-outcome "${{ steps.kr_forecast.outcome }}" --us-outcome "${{ steps.us_forecast.outcome }}" --bc-outcome "${{ steps.bc_cpu.outcome }}" --bc-result "$BC_RESULT" --reason "${{ steps.prices.outputs.reason || 'completed' }}"
       - name: Export market chart model inputs from the issued run
         if: steps.prices.outputs.status == 'ready'
         timeout-minutes: 1

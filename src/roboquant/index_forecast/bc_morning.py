@@ -202,7 +202,7 @@ def _domestic_features(
     if cutoff < cash_closes[-1]:
         raise ValueError("cutoff precedes the anchor close")
     if not preview and not morning_window_allowed(cash_closes[-1], cutoff):
-        raise ValueError("cutoff precedes the scheduled morning or falls on Sunday")
+        raise ValueError("cutoff precedes the scheduled morning")
     anchor_received = close_received_at.get(anchor)
     if anchor_received is None or not cash_closes[-1] <= _aware_time(anchor_received) <= cutoff:
         raise ValueError("live anchor receipt must follow the anchor close and precede the cutoff")

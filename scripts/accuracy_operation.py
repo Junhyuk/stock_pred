@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Actual-clock weekday orchestration with one daily preparation/forecast run."""
+"""Actual-clock orchestration with one daily preparation/forecast run."""
 from __future__ import annotations
 
 import argparse
@@ -108,6 +108,7 @@ def main():
     parser.add_argument('--kr-outcome', default='skipped')
     parser.add_argument('--us-outcome', default='skipped')
     parser.add_argument('--bc-outcome', default='skipped')
+    parser.add_argument('--bc-result', default='')
     args = parser.parse_args()
     now = datetime.now(UTC)
     scheduled_mode = 'morning' if args.schedule in state.MORNING_CRONS else 'postclose'
@@ -250,7 +251,8 @@ def main():
                 result.update(kr_input_diagnostics(dates, now=restored['manifest']['prepared_at'] if frozen_forecast else now, mode=mode))
             if paths.get('us_csv') and paths['us_csv'].is_file():
                 schedule = us_close_schedule(pd.Timestamp(now) - pd.Timedelta(days=10), pd.Timestamp(now) + pd.Timedelta(days=10))
-                completed = schedule.loc[pd.to_datetime(schedule.session_close_at, utc=True) <= now]
+                anchor = state.morning_anchor(now.astimezone(state.KST)) if mode == 'morning' else now
+                completed = schedule.loc[pd.to_datetime(schedule.session_close_at, utc=True) <= anchor]
                 following = schedule.loc[schedule.session_date > completed.iloc[-1].session_date] if not completed.empty else schedule.iloc[:0]
                 result['us'] = not following.empty and now < pd.Timestamp(following.iloc[0].session_open_at)
                 if mode in {'predict', 'daily'} and not result['kr']:
@@ -263,11 +265,18 @@ def main():
             # Recheck the actual KR cards and receipt on each retry, including
             # legacy publications. A ledger entry alone cannot prove a live A.
             from roboquant.research_publication import KR_MARKETS
-            completed = [row for row in completed if row.get('market') not in KR_MARKETS]
-            completed.extend(row for row in verified_completion_records(ROOT / 'docs/data') if row['market'] in KR_MARKETS)
+            verified = verified_completion_records(ROOT / 'docs/data')
+            if mode == 'morning':
+                # Both countries must have a matching live primary card on the public site.
+                completed = verified
+            else:
+                completed = [row for row in completed if row.get('market') not in KR_MARKETS]
+                completed.extend(row for row in verified if row['market'] in KR_MARKETS)
             targets = {item['index_code']: item['target_date'] for item in result.get('kr_sessions', []) if item['status'] == 'ready'}
-            if result['us']:
-                targets.update({market: following.iloc[0].session_date for market in ('US_SPX', 'US_NASDAQ')})
+            us_targets = {market: following.iloc[0].session_date for market in ('US_SPX', 'US_NASDAQ')} if result['us'] else {}
+            targets.update(us_targets)
+            if mode == 'morning':
+                result['us_targets'] = us_targets
             pending = pending_markets(targets, completed, operation_mode='morning' if mode == 'morning' else None)
             result.update(kr=any(m in pending for m in ('KOSPI', 'KOSDAQ')), us=any(m in pending for m in ('US_SPX', 'US_NASDAQ')),
                           markets=','.join(pending), issuance_protocol=protocol)
@@ -311,21 +320,30 @@ def main():
             result.update(forecast_step_outcomes=outcomes, new_usable_forecast_markets=fresh,
                 reason='partial_forecast_failure:' + ','.join(failed) if failed else 'new_research_forecasts_published' if fresh else 'no_new_usable_forecast; current_closes_independent')
             if mode == 'morning':
-                from roboquant.research_publication import morning_model_a_complete
-                from roboquant.index_forecast.bc_publication import morning_cpu_evaluation
-                result['morning_model_a_complete'] = morning_model_a_complete(result.get('inputs') or {}, new, now.isoformat())
-                cpu = morning_cpu_evaluation(ROOT / 'docs/data', result.get('inputs') or {}, now.isoformat(), args.bc_outcome)
+                from roboquant.index_forecast.bc_publication import daily_cpu_review_complete, morning_cpu_evaluation
+                from roboquant.research_publication import morning_market_assessments, morning_model_a_complete
+                inputs = result.get('inputs') or {}
+                result['morning_model_a_complete'] = morning_model_a_complete(inputs, new, now.isoformat())
+                result['morning_model_a_markets'] = morning_market_assessments(inputs, new, now.isoformat(), outcomes)
+                cpu = morning_cpu_evaluation(ROOT / 'docs/data', inputs, now.isoformat(), args.bc_outcome, args.bc_result)
+                cpu['daily_review'] = json.loads(os.environ.get('BC_REVIEW') or '{}')
+                cpu['daily_review_complete'] = daily_cpu_review_complete(cpu['daily_review'], inputs)
                 result['morning_cpu_models'] = cpu
                 result['morning_models_complete'] = (result['morning_model_a_complete'] and cpu['B'] == 'ready'
-                                                     and cpu['C'] in {'ready', 'not_triggered'})
+                                                     and cpu['C'] in {'ready', 'not_triggered'} and cpu['daily_review_complete'])
                 if not result['morning_model_a_complete'] and not failed:
                     result['reason'] = 'korean_model_a_incomplete'
                 elif not result['morning_models_complete'] and not failed:
                     result['reason'] = 'korean_cpu_forecasts_incomplete'
-            result.update(next_scheduled_cutoff='07:30 Asia/Seoul; Monday-Saturday',
+            result.update(next_scheduled_cutoff='07:30 Asia/Seoul; every day',
                           prepared_input_policy='Actual completed collection snapshot cutoff; independent market targets; immutable receipts.')
         result['daily_completed_date'] = (completed_publication_date(result)
             or previous.get('daily_completed_date') or completed_publication_date(previous))
+        if mode == 'morning' and os.environ.get('MORNING_COLLECTORS'):
+            result['morning_benchmark_check'] = dict(step=os.environ.get('BENCHMARK_STEP', 'skipped'),
+                review=json.loads(os.environ.get('BENCHMARK_REVIEW') or '{}'))
+            result['morning_collectors'] = json.loads(os.environ['MORNING_COLLECTORS'])
+            result['morning_source_checks'] = json.loads(os.environ['MORNING_SOURCE_CHECKS'])
         state.atomic_json(ROOT / 'docs/data/automation_status.json', result)
         emit(result)
 

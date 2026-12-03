@@ -173,7 +173,7 @@ def run_us_reliable_pipeline(observations: pd.DataFrame | str | Path, output_dir
         elif issued >= _utc(following.session_open_at):
             reasons.append(f"{market}:target_session_already_open")
         if morning and not morning_window_allowed(finished.iloc[-1].session_close_at, cutoff):
-            reasons.append(f'{market}:before_scheduled_morning_or_sunday')
+            reasons.append(f'{market}:before_scheduled_morning')
         elif postclose and not morning and (cutoff < historical_cutoff(finished.iloc[-1].session_close_at, 'XNYS') or cutoff.tz_convert('Asia/Seoul').weekday() >= 5 or cutoff.tz_convert('Asia/Seoul').hour < 18):
             reasons.append(f'{market}:before_scheduled_postclose_or_weekend')
         if not any(reason.startswith(market + ':') for reason in reasons):
@@ -192,6 +192,13 @@ def run_us_reliable_pipeline(observations: pd.DataFrame | str | Path, output_dir
             _atomic_json(output / "reliable_index_forecast.json", blocked)
         finish_forward(output, evidence=evidence, frames=prepared, observed_at=datetime.now(UTC))
         return blocked
+    if morning and now is None and contexts:
+        from roboquant.index_forecast.postclose import US_MARKETS, pending_morning_contexts, verified_latest
+        previous = verified_latest(output)
+        contexts = pending_morning_contexts(contexts, previous, US_MARKETS)
+        if not contexts:
+            finish_forward(output, evidence=evidence, frames=prepared, observed_at=datetime.now(UTC))
+            return previous
     run = {"schema_version": "reliable_index_forecast_v1", "status": "unpublished", "issued_at": None,
            "artifact_written_at": None, "run_started_at": issued.isoformat(), "prepared_at": None,
            "publication_manifest": "reliable_publication.json", "replay": now is not None,
@@ -212,7 +219,7 @@ def run_us_reliable_pipeline(observations: pd.DataFrame | str | Path, output_dir
         if now is None:
             fit_state = resolve_live_fit(history, latest, evaluation.get("selected"), settings=settings,
                 state_dir=config['fit_state_dir'], market=market,
-                allow_capture=(morning_fit_capture_allowed(context['asof_close_at'], cutoff) if morning else
+                allow_capture=(morning_fit_capture_allowed(context['asof_close_at'], cutoff, context['issuance_deadline']) if morning else
                                not postclose or cutoff.tz_convert('Asia/Seoul').date() == historical_cutoff(context['asof_close_at'], 'XNYS').tz_convert('Asia/Seoul').date()))
             forecast = forecast_reliable_latest(history, latest, evaluation, settings=settings,
                 fit_artifact=fit_state.get("artifact"), require_live_snapshot=True)
@@ -238,7 +245,7 @@ def run_us_reliable_pipeline(observations: pd.DataFrame | str | Path, output_dir
         forecast["forecast_id"] = forecast_id
         macro = numeric_shadow(frame, store=calendar_store, settings=settings, market=market,
             state_dir=config.get("fit_state_dir", output / "fit_models"), live=now is None,
-            allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff) if morning else
+            allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff, context["issuance_deadline"]) if morning else
                            not postclose or cutoff.tz_convert("Asia/Seoul").date() == historical_cutoff(context["asof_close_at"], "XNYS").tz_convert("Asia/Seoul").date()))
         run["markets"].append({"economic_calendar": economic_contexts.get(context["asof_date"], {"event_bucket": None, "calendar_complete": False}),
             "numeric_shadow": macro, "market": market, "forecast_id": forecast_id, "context": context, "forecast": forecast,

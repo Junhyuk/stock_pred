@@ -33,7 +33,7 @@ def test_clock_holiday_and_duplicate_target_stage():
     assert (monday["asof_date"], monday["target_date"], monday["issue_kind"]) == ("2026-11-27", "2026-11-30", "final")
     assert saturday["allowed"] and monday["allowed"] and holiday["issue_kind"] == "preliminary"
     assert not issue_window("2026-11-30T09:00:00+09:00")["allowed"]
-    assert not issue_window("2026-11-29T08:15:00+09:00")["allowed"]
+    assert issue_window("2026-11-29T08:15:00+09:00") == saturday
 
 
 def test_trigger_uses_broad_indices_and_exact_inclusive_boundary_only():
@@ -113,7 +113,15 @@ def test_source_permission_and_issued_forecast_share_exact_close(tmp_path, monke
     output = tmp_path / "docs/benchmark_forecasts.json"
     runner.publish(private, output, now="2026-11-28T08:05:00+09:00")
     runner.publish(private, output, now="2026-11-28T08:10:00+09:00")
+    saturday = json.loads(output.read_text())["markets"]["KOSPI200"]["models"]
+    runner.publish(private, output, now="2026-11-29T08:10:00+09:00")
+    assert json.loads(output.read_text())["markets"]["KOSPI200"]["models"] == saturday
     assert observed == [152]
+    with sqlite3.connect(private / "issues.sqlite") as ledger:
+        assert ledger.execute("SELECT COUNT(*) FROM benchmark_issue").fetchone()[0] == 2
+    (private / "issues.sqlite").unlink()
+    runner.publish(private, output, now="2026-11-29T08:15:00+09:00")
+    assert json.loads(output.read_text())["markets"]["KOSPI200"]["models"] == saturday
     data = json.loads(output.read_text())
     assert valid_benchmark_payload(data)
     target = data["markets"]["KOSPI200"]

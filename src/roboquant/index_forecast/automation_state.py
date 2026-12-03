@@ -16,7 +16,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo('Asia/Seoul')
-MORNING_CRONS = {'30 22 * * 0-5'}
+MORNING_CRONS = {'30 22 * * *'}
 MORNING_OFFSET = timedelta(hours=7, minutes=30)
 FROZEN_FORECAST_MODES = {'postclose', 'morning'}
 ROOT = Path(__file__).resolve().parents[3]
@@ -66,7 +66,7 @@ def morning_anchor(local):
 def operation_decision(now, mode):
     local = _utc(now).astimezone(KST)
     if mode == 'morning':
-        reason = 'kst_sunday_excluded' if local.weekday() == 6 else 'before_0730_morning_window' if local < morning_anchor(local) else 'allowed'
+        reason = 'before_0730_morning_window' if local < morning_anchor(local) else 'allowed'
         return {'allowed': reason == 'allowed', 'kst_date': local.date().isoformat(), 'mode': mode, 'reason': reason}
     if mode == 'postclose' and local.weekday() < 5 and local.hour < 18:
         return {'allowed': False, 'kst_date': local.date().isoformat(), 'mode': mode, 'reason': 'before_1800_postclose_window'}

@@ -7,7 +7,7 @@ import pandas as pd
 
 from roboquant.index_forecast.automation_state import morning_anchor
 from roboquant.research_publication import (
-    KR_MARKETS, MODEL_A_BASIS, calibrated, korean_model_a_records, verified_documents,
+    KR_MARKETS, US_MARKETS, MODEL_A_BASIS, calibrated, live_model_a_records, verified_documents,
 )
 
 PROTOCOL = 'after_close_daily_v1'
@@ -27,7 +27,7 @@ def historical_cutoff(close, calendar_name='XKRX') -> pd.Timestamp:
 
 
 def morning_cutoff(close) -> pd.Timestamp:
-    """First scheduled Mon–Sat 07:30 KST after the completed market close."""
+    """First scheduled daily 07:30 KST after the completed market close."""
     from datetime import timedelta
     stamp = pd.Timestamp(close)
     if pd.isna(stamp) or stamp.tzinfo is None:
@@ -35,8 +35,6 @@ def morning_cutoff(close) -> pd.Timestamp:
     local = stamp.tz_convert('Asia/Seoul')
     candidate = morning_anchor(local.to_pydatetime())
     if candidate < local:
-        candidate += timedelta(days=1)
-    while candidate.weekday() == 6:
         candidate += timedelta(days=1)
     return pd.Timestamp(candidate).tz_convert('UTC')
 
@@ -46,20 +44,28 @@ def morning_window_allowed(close, cutoff) -> bool:
     if pd.isna(stamp) or stamp.tzinfo is None:
         return False
     local = stamp.tz_convert('Asia/Seoul')
-    return local.weekday() != 6 and local >= morning_anchor(local) and stamp >= morning_cutoff(close)
+    return local >= morning_anchor(local) and stamp >= morning_cutoff(close)
 
 
-def morning_fit_capture_allowed(close, cutoff) -> bool:
-    if not morning_window_allowed(close, cutoff):
-        return False
-    return pd.Timestamp(cutoff).tz_convert('Asia/Seoul').date() == morning_cutoff(close).tz_convert('Asia/Seoul').date()
+def morning_fit_capture_allowed(close, cutoff, deadline) -> bool:
+    """Capture on the scheduled refit anchor while its next exchange session is still unopened."""
+    return morning_window_allowed(close, cutoff) and pd.Timestamp(cutoff) < pd.Timestamp(deadline)
 
 
 def pending_markets(targets, completed, *, operation_mode=None):
     keys = {(row.get('issuance_protocol'), row.get('market'), row.get('target_date')) for row in completed
             if (operation_mode is None or row.get('operation_mode') == operation_mode)
-            and (row.get('market') not in KR_MARKETS or row.get('completion_basis') == MODEL_A_BASIS)}
+            and (row.get('completion_basis') == MODEL_A_BASIS
+                 or operation_mode is None and row.get('market') not in KR_MARKETS)}
     return [market for market, target in targets.items() if (PROTOCOL, market, target) not in keys]
+
+
+def pending_morning_contexts(contexts, previous, markets):
+    """Guard direct live runners as well as the workflow's market selection."""
+    targets = {market: ctx['target_date'] for market, ctx in contexts.items() if ctx.get('status') == 'ready'}
+    records = live_model_a_records(previous, previous.get('issued_at'), markets)
+    pending = pending_markets(targets, records, operation_mode='morning')
+    return {market: ctx for market, ctx in contexts.items() if market not in targets or market in pending}
 
 
 def model_directory(output, protocol):
@@ -85,9 +91,12 @@ def verified_completion_records(directory):
         if payload.get('issuance_protocol') != PROTOCOL:
             continue
         if root == Path(directory):
-            records.extend(korean_model_a_records(payload, payload['issued_at']))
+            records.extend(live_model_a_records(payload, payload['issued_at'], KR_MARKETS))
             continue
+        records.extend(live_model_a_records(payload, payload['issued_at'], US_MARKETS))
         for row in payload.get('markets', []):
+            if row.get('context', {}).get('stage') == 'morning':
+                continue
             if row.get('carried_forward') or row.get('market') not in {'US_SPX', 'US_NASDAQ'}:
                 continue
             if not any(calibrated(row.get(key)) for key in ('forecast', 'incumbent_reference')):
@@ -95,9 +104,8 @@ def verified_completion_records(directory):
             record = {'issuance_protocol': PROTOCOL, 'market': row['market'],
                 'target_date': row['context']['target_date'], 'run_id': payload['run_id'],
                 'forecast_id': row['forecast_id'], 'publication_checked_at': payload['issued_at']}
-            if row['context'].get('stage') == 'morning':
-                record['operation_mode'] = 'morning'
-            records.append(record)
+            if not any(item['market'] == row['market'] for item in records):
+                records.append(record)
     return records
 
 

@@ -152,6 +152,7 @@ def undecided(*args):
 
 @pytest.mark.parametrize('changes', [
     {'mode': 'validate'}, {'mode': 'postclose'}, {'allowed': False}, {'kst_date': '2026-12-02'},
+    {'morning_models_complete': False},
     {'checked_at': '2026-12-02T08:00:00+09:00'}, {'checked_at': '2026-12-03T08:00:00'},
     {'inputs': None}, {'inputs': {'status': 'not_ready'}},
     {'inputs': {'status': 'ready', 'kr': True, 'us': True, 'prepared_at': '2026-12-01T22:40:00Z'}},
@@ -292,3 +293,104 @@ def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch):
     assert 'action=run' in output.read_text()
     assert 'revision=\n' in output.read_text()
     assert all(word in summary.read_text() for word in ['backup', 'run', 'KST', 'publication'])
+
+
+def test_deploy_recovery_pins_forecast_after_an_unrelated_status_overwrite(commit):
+    early = commit('publish market data')
+    forecast = commit(SUBJECT, status(), marker=DAY)
+    evening = commit('Evening status', status(mode='postclose'))
+    assert recovery.decide(NOW, REPO, lambda: early)['revision'] == forecast
+    superseded = recovery.decide(NOW, REPO, lambda: evening)
+    assert (superseded['action'], superseded['reason'], superseded['forecast_revision'],
+            superseded['verified_revision']) == ('skip', 'newer_live_release_replaced_morning_files', forecast, evening)
+
+
+def test_incomplete_collector_receipt_retries_even_when_models_succeeded(commit):
+    commit(SUBJECT, status(morning_collectors={'market_indicators': 'failure'}), marker=DAY)
+    assert recovery.decide(NOW, REPO, undecided)['action'] == 'run'
+
+
+def actions_fixture(primary_jobs=(), backup_jobs=(), created_at=PREPARED):
+    calls = []
+    def api(path):
+        calls.append(path)
+        if path == 'actions/runs/42':
+            return {'created_at': created_at}
+        if path.startswith('actions/workflows/'):
+            jobs = backup_jobs if 'margin-credit.yml' in path else primary_jobs
+            return {'workflow_runs': [run for run, _ in jobs]}
+        for run, jobs in (*primary_jobs, *backup_jobs):
+            if path.startswith(f"actions/runs/{run['id']}/attempts/"):
+                return {'jobs': jobs}
+        pytest.fail(path)
+    return api, calls
+
+
+def runner(run_id, *, event='schedule', status='completed', name='market_data', conclusion='success',
+           assigned=True, branch='master', created_at=PREPARED, started_at=CHECKED, attempt=1):
+    return ({'id': run_id, 'event': event, 'head_branch': branch, 'status': status,
+             'created_at': created_at, 'run_attempt': attempt},
+            [{'name': name, 'runner_id': 123 if assigned else None, 'started_at': started_at,
+              'status': 'completed' if conclusion else 'in_progress', 'conclusion': conclusion}])
+
+
+def test_probe_accepts_only_actual_market_jobs_for_this_kst_day():
+    probes = [runner(1, conclusion='skipped', assigned=False, event='workflow_dispatch'),
+              runner(2, status='in_progress', name='forecast'), runner(3, branch='feature'),
+              runner(4, created_at='2026-12-01T23:00:00Z'), runner(5, assigned=False, conclusion='cancelled'),
+              runner(6, started_at='2026-12-01T23:00:00Z'), runner(7, event='workflow_dispatch')]
+    api, _ = actions_fixture(primary_jobs=probes)
+    hits = list(recovery.daily_market_jobs(api, 'premarket-research-forecast.yml', NOW))
+    assert [run['id'] for run, _ in hits] == [7]
+
+
+def test_backup_skips_a_running_primary_after_its_market_job_finished(commit):
+    api, _ = actions_fixture(primary_jobs=[runner(10, status='in_progress')])
+    result = recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')
+    assert (result['action'], result['reason'], result['related_run_id']) == ('skip', 'morning_run_active', '10')
+
+
+@pytest.mark.parametrize('prior', ['failed_primary', 'skipped_preview', 'queued_unassigned', 'evening_credit'])
+def test_backup_recovers_missing_publication_even_with_irrelevant_runs(commit, prior):
+    primary_jobs = {'failed_primary': [runner(10, conclusion='failure')],
+                    'skipped_preview': [runner(10, event='workflow_dispatch', conclusion='skipped', assigned=False)],
+                    'queued_unassigned': [runner(10, status='queued', conclusion=None, assigned=False)],
+                    'evening_credit': []}
+    api, _ = actions_fixture(primary_jobs=primary_jobs[prior], backup_jobs=[runner(30, name='credit')])
+    assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['action'] == 'run'
+
+
+@pytest.mark.parametrize('deployed, expected', [(True, 'skip'), (False, 'deploy')])
+def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed, expected):
+    collectors = dict.fromkeys(('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
+                                'unofficial_numerics', 'market_history', 'cfd', 'sec'), 'success')
+    sources = dict.fromkeys(('overseas_prices', 'market_indicators', 'cfd', 'sec'), 'verified')
+    forecast = commit(SUBJECT, status(morning_collectors=collectors, morning_source_checks=sources), marker=DAY)
+    api, _ = actions_fixture(primary_jobs=[runner(10)])
+    assert recovery.backup_decision(NOW, REPO, lambda: forecast if deployed else None, api, '42', '1')['action'] == expected
+
+
+def test_duplicate_backup_and_later_scheduled_reruns_are_bounded(commit):
+    api, calls = actions_fixture(backup_jobs=[runner(41, name='recover_morning / market_data', conclusion='failure', attempt=3)])
+    result = recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')
+    assert (result['action'], result['reason'], result['related_run_id']) == ('skip', 'backup_already_started', '41')
+    assert 'actions/runs/41/attempts/1/jobs?per_page=100' in calls
+    assert recovery.backup_decision(NOW, REPO, undecided, undecided, '42', '2')['action'] == 'skip'
+    api, _ = actions_fixture(created_at='2026-12-01T22:45:00Z')
+    assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['reason'] == 'original_schedule_is_from_another_kst_date'
+    api, _ = actions_fixture()
+    before = datetime.fromisoformat(DAY + 'T07:44:59+09:00')
+    assert recovery.backup_decision(before, REPO, undecided, api, '42', '1')['reason'] == 'before_0745_kst'
+
+
+
+@pytest.mark.parametrize('missing', [True, False])
+def test_retained_or_missing_source_receipt_keeps_followup_due(commit, missing):
+    collectors = dict.fromkeys(('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
+                                'unofficial_numerics', 'market_history', 'cfd', 'sec'), 'success')
+    report = status(morning_collectors=collectors)
+    if not missing:
+        report['morning_source_checks'] = {'overseas_prices': 'verified', 'market_indicators': 'verified',
+                                           'cfd': 'retained', 'sec': 'verified'}
+    commit(SUBJECT, report, marker=DAY)
+    assert recovery.decide(NOW, REPO, undecided)['action'] == 'run'

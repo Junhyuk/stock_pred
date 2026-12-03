@@ -471,6 +471,13 @@ def run_reliable_pipeline(sqlite_path: str | Path, output_dir: str | Path, *, co
         return result
     blocked_contexts = {m: c for m, c in contexts.items() if c["status"] != "ready"}
     contexts = {m: c for m, c in contexts.items() if c["status"] == "ready"}
+    if morning and now is None and contexts:
+        from roboquant.index_forecast.postclose import KR_MARKETS, pending_morning_contexts, verified_latest
+        previous = verified_latest(output)
+        contexts = pending_morning_contexts(contexts, previous, KR_MARKETS)
+        if not contexts:
+            finish_forward(output, evidence=evidence, frames=prepared, observed_at=datetime.now(KST))
+            return previous
     run = {"issuance_protocol": settings.issuance_protocol, "blocked_markets": blocked_contexts, "schema_version": "reliable_index_forecast_v1", "status": "research_only",
            "issued_at": issued.isoformat(), "production_weight": 0.0, "horizon": "1D",
            "run_started_at": issued.isoformat(),
@@ -569,7 +576,7 @@ def run_reliable_pipeline(sqlite_path: str | Path, output_dir: str | Path, *, co
         if now is None:
             fit_state = resolve_live_fit(history, latest, evaluation.get("selected"), settings=settings,
                 state_dir=config.get("fit_state_dir", output / "fit_models"), market=market,
-                allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff) if morning else
+                allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff, context["issuance_deadline"]) if morning else
                                context["stage"] == "premarket_final" or (postclose and cutoff.tz_convert(KST).date().isoformat() == context["asof_date"])))
             forecast = forecast_reliable_latest(history, latest, evaluation, settings=settings,
                 fit_artifact=fit_state.get("artifact"), require_live_snapshot=True, market=market)
@@ -603,7 +610,7 @@ def run_reliable_pipeline(sqlite_path: str | Path, output_dir: str | Path, *, co
                       "participant_status": "unavailable_for_training" if "participants" in missing else "final_available_observations"}
         macro = numeric_shadow(frame, store=calendar_store, settings=settings, market=market,
             state_dir=config.get("fit_state_dir", output / "fit_models"), live=now is None,
-            allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff) if morning else
+            allow_capture=(morning_fit_capture_allowed(context["asof_close_at"], cutoff, context["issuance_deadline"]) if morning else
                                context["stage"] == "premarket_final" or (postclose and cutoff.tz_convert(KST).date().isoformat() == context["asof_date"])))
         record = {"economic_calendar": economic_contexts.get(context["asof_date"], {"event_bucket": None, "calendar_complete": False}),
                   "numeric_shadow": macro, "market": market, "context": context, "forecast": forecast, "evaluation": evaluation,

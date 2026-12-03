@@ -133,7 +133,7 @@ assert.ok(!text.includes('2026-11-13T22:55:00Z'));
 assert.equal(formatAutomationTime('invalid'), '확인 불가');
 assert.equal(formatAutomationTime(null), '확인 불가');
 const daily = renderAutomationStatus({mode: 'morning', inputs: {status: 'ready'}});
-assert.ok(daily.includes('월~토 07:30'), daily);
+assert.ok(daily.includes('매일 07:30'), daily);
 assert.ok(daily.includes('실제 공개 시각'), daily);
 assert.ok(!daily.includes('07:30 발행'), daily);
 '''

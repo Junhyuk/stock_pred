@@ -22,14 +22,16 @@ def init_ledger(conn: sqlite3.Connection):
 def save_issue(conn, *, target, market, model, stage, anchor, cutoff, issued, run_date, close, payload):
     conn.execute("""INSERT OR IGNORE INTO benchmark_issue
         (target,market,model,stage,anchor,cutoff,issued,run_date,anchor_close,payload,version)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+            SELECT 1 FROM benchmark_issue WHERE target=? AND market=? AND model=? AND stage=?)""",
                  (target, market, model, stage, anchor, cutoff, issued, run_date, close,
-                  json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")), payload["model_version"]))
+                  json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")), payload["model_version"],
+                  target, market, model, stage))
 
 
 def issued_models(conn, target, market, stage, run_date):
     rows = conn.execute("""SELECT model,payload,cutoff,issued FROM benchmark_issue
-        WHERE target=? AND market=? AND stage=? AND run_date=?""", (target, market, stage, run_date))
+        WHERE target=? AND market=? AND stage=? AND run_date<=? ORDER BY run_date DESC""", (target, market, stage, run_date))
     return {model: {**json.loads(payload), "cutoff": cutoff, "issued_at": issued}
             for model, payload, cutoff, issued in rows}
 

@@ -305,9 +305,9 @@ def test_prepare_to_predict_runs_real_collectors_forecasts_and_publication_check
     ('2026-11-15T22:30:00+00:00', True), ('2026-11-16T22:30:00+00:00', True),
     ('2026-11-17T22:30:00+00:00', True), ('2026-11-18T22:30:00+00:00', True),
     ('2026-11-19T22:30:00+00:00', True), ('2026-11-20T22:30:00+00:00', True),
-    ('2026-11-21T22:30:00+00:00', False)])
-def test_scheduled_gate_uses_morning_mode_monday_through_saturday(checkout, clock, allowed):
-    data = json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--schedule', '30 22 * * 0-5',
+    ('2026-11-21T22:30:00+00:00', True)])
+def test_scheduled_gate_uses_morning_mode_every_day(checkout, clock, allowed):
+    data = json.loads(checkout.run('accuracy_operation.py', '--phase', 'gate', '--schedule', '30 22 * * *',
                                    now=clock).stdout.splitlines()[-1])
     assert data['allowed'] is allowed and data['mode'] == 'morning'
     assert data['collect'] is allowed

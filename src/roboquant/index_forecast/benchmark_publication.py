@@ -22,7 +22,12 @@ def valid_benchmark_payload(payload):
                 or date.fromisoformat(payload["target_date"]) <= date.fromisoformat(payload["asof_date"])):
             return False
         gate = payload["c_trigger"]["status"]
-        if gate not in {"unknown", "triggered", "not_triggered"}:
+        moves = payload["c_trigger"]["moves"]
+        if (not isinstance(moves, dict) or not moves.keys() <= {"KOSPI", "KOSDAQ"}
+                or not all(_finite(value) for value in moves.values())):
+            return False
+        triggered = any(abs(value) >= .03 for value in moves.values())
+        if gate != ("triggered" if triggered else "not_triggered" if len(moves) == 2 else "unknown"):
             return False
         for market in markets.values():
             chart = market.get("chart") or {}

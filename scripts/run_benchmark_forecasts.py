@@ -208,6 +208,10 @@ def publish(private, output, *, broad_db=None, inputs_db=None, us_csv=None, now=
     if not window["allowed"]:
         return {"status": "outside_premarket_window", "target_date": window["target_date"]}
     moves = live_trigger(output.parent, window, cutoff, broad_db)
+    same_slot = (prior.get("asof_date"), prior.get("target_date"), prior.get("issue_kind")) == (
+        window["asof_date"], window["target_date"], window["issue_kind"])
+    if same_slot and prior["c_trigger"]["status"] in {"triggered", "not_triggered"}:
+        moves.update(prior["c_trigger"]["moves"])
     trigger = trigger_value(moves)
     status = "triggered" if trigger == 1 else "not_triggered" if trigger == 0 else "unknown"
     payload = {"schema_version": 1, "cutoff": cutoff.isoformat(), "asof_date": window["asof_date"],
@@ -233,15 +237,11 @@ def publish(private, output, *, broad_db=None, inputs_db=None, us_csv=None, now=
                         "models": issued_models(ledger, window["target_date"], market, window["issue_kind"], identity["run_date"])}
                 if info["models"]:
                     info["status"] = "ready"
-            # A cold/missing private cache on a retry cannot erase an issued forecast for the same day.
+            # The public card survives loss of the private cache and remains authoritative.
             old = prior.get("markets", {}).get(market, {})
-            same_target = (prior.get("target_date") == window["target_date"]
-                           and prior.get("issue_kind") == window["issue_kind"]
-                           and utc_timestamp(prior.get("issued_at")).tz_convert(KST).date() == cutoff.tz_convert(KST).date())
-            if same_target:
+            if same_slot:
                 for name, saved in old.get("models", {}).items():
-                    if (saved.get("status") in {"ready", "research_candidate"} and (name != "C" or status == "triggered")
-                            and info["models"].get(name, {}).get("status") not in {"ready", "research_candidate"}):
+                    if saved.get("status") in {"ready", "research_candidate"}:
                         info["models"][name] = saved
                         info.update(status="ready", reason=None)
             if old.get("chart", {}).get("raw_display_permitted") and not info.get("chart"):
@@ -254,11 +254,12 @@ def publish(private, output, *, broad_db=None, inputs_db=None, us_csv=None, now=
         payload["issued_at"] = completed.isoformat()
         for market, info in payload["markets"].items():
             for name, row in info["models"].items():
-                if bases.get(market) is not None and row.get("status") in {"ready", "research_candidate"}:
+                if bases.get(market) is not None and not row.get("issued_at") and row.get("status") in {"ready", "research_candidate"}:
                     save_issue(ledger, market=market, model=name, issued=completed.isoformat(),
                                close=bases[market], payload=row, **identity)
             for name, row in issued_models(ledger, identity["target"], market, identity["stage"], identity["run_date"]).items():
-                if name != "C" or status == "triggered":
+                current = info["models"].get(name, {})
+                if not current.get("issued_at") and (name != "C" or status == "triggered"):
                     info["models"][name] = row
         if not valid_benchmark_payload(payload):
             raise ValueError("invalid public benchmark forecast")

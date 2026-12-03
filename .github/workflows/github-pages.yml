@@ -105,22 +105,14 @@ jobs:
         env:
           PHASE: ${{ inputs.phase || 'push' }}
         run: echo "Pages 배포 완료 · $PHASE · $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S KST') · $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Verify the scheduled morning release on Pages
-        if: inputs.phase == 'forecast' && github.event_name == 'schedule'
+      - name: Verify public market feeds and Android SQLite
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          PHASE: ${{ inputs.phase || 'push' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          set -euo pipefail
-          expected=$(git rev-parse HEAD)
-          for attempt in {1..8}; do
-            url="$PAGES_BASE_URL/data/automation_status.json?verify=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt"
-            if curl -fsS --max-time 6 "$url" -o "$RUNNER_TEMP/deployed-status.json" && cmp -s docs/data/automation_status.json "$RUNNER_TEMP/deployed-status.json"; then
-              echo "실제 오전 배포 확인 · $(TZ=Asia/Seoul date '+%F %T KST') · $expected" >> "$GITHUB_STEP_SUMMARY"
-              jq -c '{kst_date, morning_model_a_complete, B:.morning_cpu_models.B, C:.morning_cpu_models.C, reason}' "$RUNNER_TEMP/deployed-status.json" >> "$GITHUB_STEP_SUMMARY"
-              jq -e '.mode == "morning" and .morning_models_complete == true' "$RUNNER_TEMP/deployed-status.json" >/dev/null
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Pages did not serve the scheduled morning status for $expected."
-          exit 1
+          flags=()
+          if [[ "$EVENT_NAME" == schedule ]]; then flags+=(--scheduled); fi
+          python3 scripts/verify_live_market_release.py --base-url "$PAGES_BASE_URL" \
+            --phase "$PHASE" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
