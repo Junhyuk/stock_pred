@@ -39,6 +39,9 @@ SCHEMA = (
 )""",
     """CREATE INDEX IF NOT EXISTS idx_session_inputs_observed
        ON session_input_observations (received_at, market, series, observation_date)""",
+    """CREATE INDEX IF NOT EXISTS idx_session_credit_revisions
+       ON session_input_observations (market, observation_date, source, received_at DESC)
+       WHERE series = 'MARGIN_CREDIT_BALANCE'""",
     """CREATE TRIGGER IF NOT EXISTS session_inputs_no_update BEFORE UPDATE ON session_input_observations
        BEGIN SELECT RAISE(ABORT, 'append-only observations'); END""",
     """CREATE TRIGGER IF NOT EXISTS session_inputs_no_delete BEFORE DELETE ON session_input_observations
@@ -116,17 +119,17 @@ def append_inputs(path: Path, observations: pd.DataFrame) -> int:
         # A credit balance can be corrected back to a previously published amount.
         # Preserve the reversion as a new revision when the prior value differs.
         cursor = conn.executemany(
-            """INSERT INTO session_input_observations
-               SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            """INSERT OR IGNORE INTO session_input_observations
+               SELECT :version_id, :market, :series, :observation_date, :value, :unit, :source,
+                      :received_at, :published_at, :is_final, :availability_policy
                WHERE NOT EXISTS (
-                   SELECT 1 FROM session_input_observations WHERE version_id = ? AND received_at <= ?
-               ) OR (? = 'MARGIN_CREDIT_BALANCE' AND ? != (
+                   SELECT 1 FROM session_input_observations WHERE version_id = :version_id AND received_at <= :received_at
+               ) OR (:series = 'MARGIN_CREDIT_BALANCE' AND :version_id != (
                    SELECT version_id FROM session_input_observations
-                   WHERE market = ? AND series = ? AND observation_date = ? AND source = ?
-                     AND received_at <= ? ORDER BY received_at DESC LIMIT 1
+                   WHERE series = 'MARGIN_CREDIT_BALANCE' AND market = :market AND observation_date = :observation_date
+                     AND source = :source AND received_at <= :received_at ORDER BY received_at DESC LIMIT 1
                ))""",
-            (row + (row[0], row[7], row[2], row[0], row[1], row[2], row[3], row[6], row[7])
-             for row in sorted(validated, key=lambda row: row[7])),
+            (dict(zip(("version_id", *COLUMNS), row, strict=True)) for row in sorted(validated, key=lambda r: r[7])),
         )
         return cursor.rowcount
 
