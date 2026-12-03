@@ -19,9 +19,9 @@ def test_early_and_final_revisions_and_encrypted_state_flow():
     early, forecast = jobs["market_data"], jobs["forecast"]
     assert "needs" not in early
     assert jobs["deploy_market"]["needs"] == forecast["needs"] == "market_data"
-    assert set(jobs["deploy"]["needs"]) == {"forecast", "deploy_market"}
+    assert set(jobs["deploy"]["needs"]) == {"forecast", "deploy_market", "market_data"}
     assert jobs["deploy_market"]["with"]["revision"] == "${{ needs.market_data.outputs.revision }}"
-    assert jobs["deploy"]["with"]["revision"] == "${{ needs.forecast.outputs.revision }}"
+    assert jobs["deploy"]["with"]["revision"] == "${{ needs.forecast.outputs.revision || needs.market_data.outputs.recovery_revision }}"
     early_steps = {step["name"]: step for step in early["steps"]}
     order = list(early_steps)
     for collector in ("Collect SKHY and KORU closing prices", "Collect bounded market indicators",

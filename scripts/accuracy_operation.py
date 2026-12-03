@@ -109,7 +109,7 @@ def main():
     parser.add_argument('--us-outcome', default='skipped')
     args = parser.parse_args()
     now = datetime.now(UTC)
-    scheduled_mode = 'morning' if args.schedule == state.MORNING_CRON else 'postclose'
+    scheduled_mode = 'morning' if args.schedule in state.MORNING_CRONS else 'postclose'
     mode = args.mode if args.mode != 'auto' else scheduled_mode
     frozen_forecast = mode in state.FROZEN_FORECAST_MODES
     protocol = 'after_close_daily_v1' if frozen_forecast else 'premarket_v1'

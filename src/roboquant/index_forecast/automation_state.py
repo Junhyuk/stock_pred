@@ -16,7 +16,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 KST = ZoneInfo('Asia/Seoul')
-MORNING_CRON = '30 22 * * 0-5'
+MORNING_CRONS = {'30 22 * * 0-5', '5 23 * * 0-5'}
 MORNING_OFFSET = timedelta(hours=7, minutes=30)
 FROZEN_FORECAST_MODES = {'postclose', 'morning'}
 ROOT = Path(__file__).resolve().parents[3]

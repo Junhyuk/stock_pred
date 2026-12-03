@@ -14,15 +14,17 @@ WORKFLOW = ROOT / ".github" / "workflows" / "premarket-research-forecast.yml"
 PUSH_FORECAST = ROOT / "scripts" / "push_forecast_commit.sh"
 
 
-def test_forecast_workflow_runs_once_at_0730_kst_monday_through_saturday():
+def test_forecast_workflow_checks_at_0730_and_0805_kst_monday_through_saturday():
     text = WORKFLOW.read_text(encoding="utf-8")
-    assert text.count('cron: "30 22 * * 0-5"') == 1
-    assert text.count('cron:') == 1
-    # Sunday-Friday at 22:30 UTC is Monday-Saturday at 07:30 in Seoul.
-    sunday = datetime(2026, 11, 22, 22, 30, tzinfo=UTC)
-    local = [(sunday + timedelta(days=day)).astimezone(ZoneInfo("Asia/Seoul")) for day in range(6)]
-    assert [stamp.weekday() for stamp in local] == [0, 1, 2, 3, 4, 5]
-    assert {(stamp.hour, stamp.minute) for stamp in local} == {(7, 30)}
+    workflow = yaml.load(text, Loader=yaml.BaseLoader)
+    schedules = [entry["cron"] for entry in workflow["on"]["schedule"]]
+    assert schedules == ["30 22 * * 0-5", "5 23 * * 0-5"]
+    for cron, expected in zip(schedules, [(7, 30), (8, 5)], strict=True):
+        minute, hour = map(int, cron.split()[:2])
+        sunday = datetime(2026, 11, 22, hour, minute, tzinfo=UTC)
+        local = [(sunday + timedelta(days=day)).astimezone(ZoneInfo("Asia/Seoul")) for day in range(6)]
+        assert [stamp.weekday() for stamp in local] == [0, 1, 2, 3, 4, 5]
+        assert {(stamp.hour, stamp.minute) for stamp in local} == {expected}
     assert 'schedule:' not in (ROOT / '.github/workflows/premarket-smoke.yml').read_text()
     assert text.index('--phase freeze') < text.index('--phase wait') < text.index('--phase inputs')
     assert "steps.operation.outputs.mode == 'daily'\n        run: python scripts/accuracy_operation.py --phase wait --mode daily" in text
@@ -34,6 +36,40 @@ def test_forecast_workflow_runs_once_at_0730_kst_monday_through_saturday():
     assert "scripts/run_reliable_index_forecast.py" in text
     assert "scripts/run_us_index_forecast.py" in text
     assert "docs/reliable-index-forecast.html" not in text.split("git add", 1)[-1]
+
+
+def test_morning_duplicate_stops_before_setup_and_committed_forecasts_can_redeploy():
+    workflow = yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+    jobs = workflow["jobs"]
+    early, forecast, deploy = (jobs[name] for name in ("market_data", "forecast", "deploy"))
+    steps = {step["name"]: step for step in early["steps"]}
+    assert list(steps)[:4] == ["Checkout current market data", "Check morning publication",
+                              "Setup Python", "Resolve morning collection window"]
+    assert steps["Checkout current market data"]["with"]["fetch-depth"] == "0"
+    decision = steps["Check morning publication"]
+    assert "if" not in decision
+    assert early["if"] == ("github.ref == 'refs/heads/master' && "
+                           "(github.event_name == 'schedule' || inputs.mode == 'morning')")
+    for label in ("manual", "primary", "backup"):
+        assert label in decision["env"]["MORNING_TRIGGER"]
+    assert "scripts/morning_recovery.py" in decision["run"]
+    assert early["permissions"]["pages"] == "read"
+    assert steps["Setup Python"]["if"] == steps["Resolve morning collection window"]["if"] == (
+        "steps.recovery.outputs.action == 'run'"
+    )
+    assert steps["Install market collectors"]["if"] == "steps.operation.outputs.collect == 'true'"
+    assert "needs.market_data.outputs.revision != ''" in forecast["if"]
+    assert early["outputs"]["recovery_revision"] == (
+        "${{ steps.recovery.outputs.action == 'deploy' && steps.recovery.outputs.revision || '' }}"
+    )
+    assert "needs.market_data.outputs.recovery_revision != ''" in deploy["if"]
+    assert deploy["with"]["revision"] == "${{ needs.forecast.outputs.revision || needs.market_data.outputs.recovery_revision }}"
+    final = next(step for step in forecast["steps"] if step.get("id") == "publish")
+    assert "Morning-Forecast-Date:" in final["run"]
+    assert final["env"]["MARK_MORNING_COMPLETE"] == (
+        "${{ steps.operation.outputs.mode == 'morning' && steps.prices.outputs.status == 'ready' && "
+        "steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}"
+    )
 
 
 def test_frozen_forecast_modes_share_the_safe_snapshot_and_cpu_path():

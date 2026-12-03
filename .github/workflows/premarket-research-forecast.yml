@@ -2,8 +2,9 @@ name: Morning research forecast
 
 on:
   schedule:
-    # Monday–Saturday 07:30 KST, including Friday's closes on Saturday.
+    # Monday–Saturday in Seoul. Both triggers check the same publication receipt.
     - cron: "30 22 * * 0-5"
+    - cron: "5 23 * * 0-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -34,7 +35,9 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pages: read
     outputs:
+      recovery_revision: ${{ steps.recovery.outputs.action == 'deploy' && steps.recovery.outputs.revision || '' }}
       revision: ${{ steps.publish.outputs.revision }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
     env:
@@ -46,13 +49,24 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: master
+          # Read commit ancestry while fetching historical blobs only when needed.
+          fetch-depth: 0
+          filter: blob:none
+      - name: Check morning publication
+        id: recovery
+        env:
+          MORNING_TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || github.event.schedule == '5 23 * * 0-5' && 'backup' || 'primary' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/morning_recovery.py
       - name: Setup Python
+        if: steps.recovery.outputs.action == 'run'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Resolve morning collection window
+        if: steps.recovery.outputs.action == 'run'
         id: operation
         run: python scripts/accuracy_operation.py --phase gate --mode morning
       - name: Install market collectors
@@ -538,6 +552,8 @@ jobs:
       - name: Commit reviewed public payloads
         id: publish
         env:
+          MARK_MORNING_COMPLETE: ${{ steps.operation.outputs.mode == 'morning' && steps.prices.outputs.status == 'ready' && steps.kr_forecast.outcome != 'failure' && steps.us_forecast.outcome != 'failure' }}
+          MORNING_DATE: ${{ steps.operation.outputs.kst_date }}
           REVIEWED_MARKET_BASE: "true"
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate' && success()
         run: |
@@ -563,19 +579,30 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Publish verified forecast context and economic calendar observations.'
+          commit_message='Publish verified forecast context and economic calendar observations.'
+          if [[ "$MARK_MORNING_COMPLETE" == "true" ]]; then
+            git commit -m "$commit_message" -m "Morning-Forecast-Date: $MORNING_DATE"
+          else
+            git commit -m "$commit_message"
+          fi
           bash scripts/push_forecast_commit.sh
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo 'published=true' >> "$GITHUB_OUTPUT"
+      - name: Record morning forecast revision
+        if: steps.operation.outputs.mode == 'morning' && steps.publish.outputs.revision != ''
+        env:
+          MORNING_DATE: ${{ steps.operation.outputs.kst_date }}
+          REVISION: ${{ steps.publish.outputs.revision }}
+        run: echo "Morning forecast publication for $MORNING_DATE KST at commit \`$REVISION\`." >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    needs: [forecast, deploy_market]
-    if: ${{ !cancelled() && needs.forecast.outputs.published == 'true' }}
+    needs: [market_data, forecast, deploy_market]
+    if: ${{ !cancelled() && (needs.forecast.outputs.published == 'true' || needs.market_data.outputs.recovery_revision != '') }}
     permissions:
       contents: read
       pages: write
       id-token: write
     uses: ./.github/workflows/github-pages.yml
     with:
-      revision: ${{ needs.forecast.outputs.revision }}
+      revision: ${{ needs.forecast.outputs.revision || needs.market_data.outputs.recovery_revision }}
       phase: forecast

@@ -40,6 +40,7 @@ jobs:
           python -m pytest -q \
             tests/test_premarket_trading_day_gate.py \
             tests/test_premarket_workflow_smoke.py \
+            tests/test_morning_recovery.py \
             tests/test_unofficial_numerics.py
 
       - name: Forecast market UI browser smoke

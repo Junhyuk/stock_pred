@@ -1,6 +1,6 @@
 # 일일 연구 리포트 자동 갱신
 
-이 문서는 2026-12-01에 갱신한 운영 계약입니다. 기본 브랜치 `master`의
+이 문서는 2026-12-03에 갱신한 운영 계약입니다. 기본 브랜치 `master`의
 `Morning research forecast` workflow와
 [연구 화면·경제 캘린더](https://junhyuk.github.io/stock_pred/reliable-index-forecast.html#economic-calendar)를
 함께 확인하세요. GitHub 예약 실행은 지연되거나 누락될 수 있어 정확한 시각의 갱신을
@@ -11,6 +11,9 @@
 | 단계 | 한국 시각 | UTC cron | 동작 |
 |---|---|---|---|
 | `morning` | 월~토 07:30 시작 | `30 22 * * 0-5` | 시장 자료 수집·공개 → 다음 거래일 연구 전망·검증·공개 |
+| `morning` 복구 확인 | 월~토 08:05 | `5 23 * * 0-5` | 당일 실행이 누락되면 수집하고 최종 커밋의 배포만 남았으면 Pages를 배포 |
+
+두 예약과 수동 `morning` 실행은 같은 대기열에서 한국 기준일과 최종 게시 커밋을 확인합니다. 이미 게시된 날에는 수집과 예측을 건너뜁니다. 두 예약 모두 GitHub의 예약 서비스에 의존합니다. GitHub에 해당 날짜의 실행 기록이 없으면 `Morning research forecast`를 `master`에서 `mode=morning`으로 수동 실행할 수 있습니다. Actions 실행 요약에서 복구 판단과 근거를 확인할 수 있습니다.
 
 메인 화면은 이 예약으로 갱신합니다. `Premarket smoke`는 수동 검사입니다. 일요일은
 예약에서 제외합니다. 토요일과 휴장일에는 마지막으로 완료된 종가를 기준으로 다음

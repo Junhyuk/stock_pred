@@ -133,4 +133,4 @@ def test_cpu_bc_uses_existing_daily_snapshot_and_bounded_step():
     assert "steps.prices.outputs.prepared_manifest" in cpu["run"]
     assert '--operation-mode "${{ steps.operation.outputs.mode }}"' in cpu["run"]
     assert steps.index(cpu) < next(i for i, step in enumerate(steps) if step.get("id") == "publish")
-    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}]
+    assert config[True]["schedule"] == [{"cron": "30 22 * * 0-5"}, {"cron": "5 23 * * 0-5"}]
