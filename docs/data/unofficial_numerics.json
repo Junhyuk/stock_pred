@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-04T12:04:57.834338+00:00",
+  "received_at": "2026-12-04T22:36:21.228905+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -96,9 +96,9 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1320.94,
-      "display": "1,320.94원",
-      "change_pct": 0.2596,
+      "value": 1318.08,
+      "display": "1,318.08원",
+      "change_pct": 0.0425,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
@@ -106,9 +106,9 @@
     {
       "id": "dxy",
       "label": "달러 인덱스",
-      "value": 105.169,
-      "display": "105.17",
-      "change_pct": 0.124,
+      "value": 104.945,
+      "display": "104.94",
+      "change_pct": -0.089,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 51054.55,
-      "display": "51,054.55달러",
-      "change_pct": -0.478,
+      "value": 47972.45,
+      "display": "47,972.45달러",
+      "change_pct": -10.548,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1563.91,
-      "display": "1,563.91달러",
-      "change_pct": 3.8136,
+      "value": 1496.25,
+      "display": "1,496.25달러",
+      "change_pct": -8.228,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -136,9 +136,9 @@
     {
       "id": "wti",
       "label": "WTI (서부 텍사스 원유)",
-      "value": 82.36,
-      "display": "82.36달러",
-      "change_pct": -2.371,
+      "value": 83.07,
+      "display": "83.07달러",
+      "change_pct": -1.529,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -146,9 +146,9 @@
     {
       "id": "brent",
       "label": "브렌트유",
-      "value": 90.59,
-      "display": "90.59달러",
-      "change_pct": -2.529,
+      "value": 91.44,
+      "display": "91.44달러",
+      "change_pct": -1.614,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -156,9 +156,9 @@
     {
       "id": "vix",
       "label": "VIX",
-      "value": 20.07,
-      "display": "20.07",
-      "change_pct": 8.717,
+      "value": 21.67,
+      "display": "21.67",
+      "change_pct": 17.389,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -166,19 +166,19 @@
     {
       "id": "sox",
       "label": "SOX",
-      "value": 10002.294,
-      "display": "10,002.29",
-      "change_pct": 3.901,
-      "date": "2026-12-03",
+      "value": 9362.482,
+      "display": "9,362.48",
+      "change_pct": -6.397,
+      "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
     },
     {
       "id": "gold",
       "label": "금 선물",
-      "value": 3679.6,
-      "display": "3,679.60달러",
-      "change_pct": -2.421,
+      "value": 3820.1,
+      "display": "3,820.10달러",
+      "change_pct": 1.305,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -186,9 +186,9 @@
     {
       "id": "copper",
       "label": "구리 선물",
-      "value": 5.588,
-      "display": "5.59달러",
-      "change_pct": -1.8875,
+      "value": 5.6765,
+      "display": "5.68달러",
+      "change_pct": -0.3336,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -196,9 +196,9 @@
     {
       "id": "nq_futures",
       "label": "나스닥 선물",
-      "value": 27168.5,
-      "display": "27,168.50",
-      "change_pct": -1.765,
+      "value": 26925.0,
+      "display": "26,925.00",
+      "change_pct": -2.645,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -206,9 +206,9 @@
     {
       "id": "es_futures",
       "label": "S&P 선물",
-      "value": 7373.25,
-      "display": "7,373.25",
-      "change_pct": -0.57,
+      "value": 7300.25,
+      "display": "7,300.25",
+      "change_pct": -1.554,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
