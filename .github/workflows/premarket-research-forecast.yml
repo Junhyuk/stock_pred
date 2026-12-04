@@ -49,6 +49,7 @@ jobs:
       collectors: ${{ steps.observations.outputs.collectors }}
       source_checks: ${{ steps.observations.outputs.source_checks }}
       recovery_revision: ${{ steps.recovery.outputs.action == 'deploy' && steps.recovery.outputs.revision || '' }}
+      forecast_window: ${{ steps.recovery.outputs.forecast_window }}
       revision: ${{ steps.publish.outputs.revision }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
     env:
@@ -246,6 +247,7 @@ jobs:
     if: >-
       !cancelled() && inputs.mode != 'preview' && (github.ref == 'refs/heads/master' || inputs.mode == 'validate')
       && (needs.market_data.result == 'skipped' || needs.market_data.outputs.revision != '')
+      && needs.market_data.outputs.forecast_window != 'closed'
       && (!inputs.recovery || github.run_attempt == '1')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.mode == 'prepare' && 6 || (inputs.mode == 'validate' && inputs.indicators_only && !inputs.replay_chart_inputs) && 7 || inputs.mode == 'validate' && 18 || 25 }}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for a missing hosted Stock Radar morning run at 07:35 KST
+
+[Timer]
+OnCalendar=*-*-* 07:35:00 Asia/Seoul
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

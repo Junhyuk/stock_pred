@@ -1,0 +1,13 @@
+[Unit]
+Description=Check whether GitHub started the Stock Radar morning job
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/stock-radar-morning/repo
+Environment=PYTHONPATH=src
+ExecStart=/usr/bin/python3 -m scripts.dispatch_morning_if_missing --repo Junhyuk/stock_pred
+TimeoutStartSec=90s
+Restart=on-failure
+RestartSec=45s

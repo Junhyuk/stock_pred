@@ -251,12 +251,17 @@ def main():
     day = now.astimezone(KST).date().isoformat()
     if args.backup_check:
         result = backup_decision(now, repository, get_live, api, run_id, attempt)
-    elif run_id and trigger in ('primary', 'backup') and (
+    elif run_id and (
             (trigger == 'backup' and attempt != '1')
             or local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day):
         result = {'action': 'skip', 'revision': '', 'kst_date': day, 'reason': 'stale_schedule_or_backup_rerun'}
     else:
         result = decide(now, repository, get_live)
+    window_closed = now.astimezone(KST).time() >= clock_time(9)
+    result['forecast_window'] = 'closed' if window_closed else 'open'
+    market_only = window_closed and result['action'] == 'run'
+    if market_only and not args.backup_check:
+        print('::warning::The 09:00 KST morning forecast deadline has passed. Updating market data only.')
     print(json.dumps(result))
     if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
         reasons = {
@@ -267,6 +272,8 @@ def main():
         with Path(summary).open('a') as stream:
             stream.write(f"Morning recovery · {result['kst_date']} KST · {trigger} · **{result['action']}**\n\n")
             stream.write((result.get('reason') or reasons[result['action']]) + '\n\n')
+            if market_only:
+                stream.write('09:00 KST 장전 마감 이후 시작되어 시장 지표만 갱신합니다.\n\n')
             if result.get('forecast_revision'):
                 stream.write(f"Morning revision `{result['forecast_revision']}`, current live revision "
                              f"`{result['verified_revision']}`\n\n")

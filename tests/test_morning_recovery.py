@@ -313,6 +313,27 @@ def test_cli_records_trigger_decision_date_and_evidence(commit, monkeypatch, act
     assert all(word in summary.read_text() for word in [DAY, 'backup', 'run', 'KST', 'publication'])
 
 
+@pytest.mark.parametrize(('when', 'window'), [('08:59:59', 'open'), ('09:00:00', 'closed'), ('20:20:54', 'closed')])
+def test_late_schedule_keeps_market_collection_without_forecast(commit, monkeypatch, actions_files, when, window):
+    instant = datetime.fromisoformat(f'{DAY}T{when}+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = instant.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
+    monkeypatch.setenv('GITHUB_RUN_ID', '123')
+    monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '1')
+    monkeypatch.setenv('MORNING_TRIGGER', 'primary')
+    monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **kwargs: {'created_at': instant.isoformat()})
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py'])
+
+    summary, output = actions_files
+    recovery.main()
+    assert 'action=run' in output.read_text()
+    assert f'forecast_window={window}\n' in output.read_text()
+    assert ('시장 지표만 갱신' in summary.read_text()) is (window == 'closed')
+
+
 def test_deploy_recovery_pins_forecast_after_an_unrelated_status_overwrite(commit):
     early = commit('publish market data')
     forecast = commit(SUBJECT, status(), marker=DAY)
@@ -360,6 +381,31 @@ def test_probe_accepts_only_actual_market_jobs_for_this_kst_day():
     api, _ = actions_fixture(primary_jobs=probes)
     hits = list(recovery.daily_market_jobs(api, 'premarket-research-forecast.yml', NOW))
     assert [run['id'] for run, _ in hits] == [7]
+
+
+@pytest.mark.parametrize(('when', 'existing', 'should_dispatch'), [
+    ('07:34:59', None, False), ('07:35:00', None, True), ('07:40:00', 'running', False),
+    ('07:40:00', 'successful', False), ('07:40:00', 'failed', True),
+    ('07:40:00', 'validate', True), ('07:45:00', None, False), ('20:10:00', None, False),
+])
+def test_local_dispatch_only_covers_a_missing_morning(when, existing, should_dispatch):
+    from scripts.dispatch_morning_if_missing import dispatch_due
+
+    instant = datetime.fromisoformat(f'{DAY}T{when}+09:00')
+    options = {
+        'running': {'status': 'in_progress', 'conclusion': None},
+        'successful': {}, 'failed': {'conclusion': 'failure'},
+        'validate': {'event': 'workflow_dispatch', 'assigned': False, 'conclusion': 'skipped'},
+    }
+    jobs = []
+    if existing:
+        run, market = runner(10, started_at=f'{DAY}T07:31:00+09:00', **options[existing])
+        run['conclusion'] = market[0]['conclusion']
+        jobs.append((run, market))
+    api, calls = actions_fixture(primary_jobs=jobs)
+    assert dispatch_due(instant, api) is should_dispatch
+    if when in ('07:34:59', '07:45:00', '20:10:00'):
+        assert not calls
 
 
 def test_backup_skips_a_running_primary_after_its_market_job_finished(commit, actions_files):

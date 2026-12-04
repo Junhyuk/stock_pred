@@ -59,6 +59,8 @@ def test_morning_duplicate_stops_before_setup_and_committed_forecasts_can_redepl
         "steps.recovery.outputs.action == 'run'"
     )
     assert steps["Install market collectors"]["if"] == "steps.operation.outputs.collect == 'true'"
+    assert early["outputs"]["forecast_window"] == "${{ steps.recovery.outputs.forecast_window }}"
+    assert "needs.market_data.outputs.forecast_window != 'closed'" in forecast["if"]
     assert "needs.market_data.outputs.revision != ''" in forecast["if"]
     assert early["outputs"]["recovery_revision"] == (
         "${{ steps.recovery.outputs.action == 'deploy' && steps.recovery.outputs.revision || '' }}"
