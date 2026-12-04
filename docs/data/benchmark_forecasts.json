@@ -1,21 +1,21 @@
 {
-  "asof_date": "2026-12-01",
+  "asof_date": "2026-12-04",
   "c_trigger": {
     "moves": {
-      "KOSDAQ": -0.006557599619849298,
-      "KOSPI": 0.012144787471007456
+      "KOSDAQ": -0.05916971949267983,
+      "KOSPI": -0.05014615087699587
     },
-    "status": "not_triggered"
+    "status": "triggered"
   },
-  "cutoff": "2026-12-01T22:43:31.963553+00:00",
-  "issue_kind": "final",
-  "issued_at": "2026-12-01T22:43:34.814654+00:00",
+  "cutoff": "2026-12-04T22:41:11.583878+00:00",
+  "issue_kind": "preliminary",
+  "issued_at": "2026-12-04T22:41:13.294690+00:00",
   "markets": {
     "KOSDAQ150": {
-      "asof_date": "2026-12-01",
+      "asof_date": "2026-12-04",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-01T22:43:31.963553+00:00",
+      "cutoff": "2026-12-04T22:41:11.583878+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -28,7 +28,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         },
@@ -38,7 +38,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         },
@@ -54,34 +54,34 @@
         }
       },
       "history": {
-        "count": 0,
-        "end": null,
-        "start": null
+        "count": 1227,
+        "end": "2026-12-03",
+        "start": "2021-11-29"
       },
       "models": {
         "A": {
-          "reason": "credential_missing",
+          "reason": "derived_publication_unavailable",
           "status": "not_ready"
         },
         "B": {
-          "reason": "credential_missing",
+          "reason": "derived_publication_unavailable",
           "status": "not_ready"
         },
         "C": {
-          "reason": "broad_trigger_not_met",
-          "status": "not_triggered"
+          "reason": "derived_publication_unavailable",
+          "status": "not_ready"
         }
       },
-      "reason": "credential_missing",
-      "source": null,
+      "reason": "derived_publication_unavailable",
+      "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-02"
+      "target_date": "2026-12-07"
     },
     "KOSPI200": {
-      "asof_date": "2026-12-01",
+      "asof_date": "2026-12-04",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-01T22:43:31.963553+00:00",
+      "cutoff": "2026-12-04T22:41:11.583878+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -94,7 +94,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         },
@@ -104,7 +104,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         },
@@ -120,30 +120,30 @@
         }
       },
       "history": {
-        "count": 0,
-        "end": null,
-        "start": null
+        "count": 1227,
+        "end": "2026-12-03",
+        "start": "2021-11-29"
       },
       "models": {
         "A": {
-          "reason": "credential_missing",
+          "reason": "derived_publication_unavailable",
           "status": "not_ready"
         },
         "B": {
-          "reason": "credential_missing",
+          "reason": "derived_publication_unavailable",
           "status": "not_ready"
         },
         "C": {
-          "reason": "broad_trigger_not_met",
-          "status": "not_triggered"
+          "reason": "derived_publication_unavailable",
+          "status": "not_ready"
         }
       },
-      "reason": "credential_missing",
-      "source": null,
+      "reason": "derived_publication_unavailable",
+      "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-02"
+      "target_date": "2026-12-07"
     }
   },
   "schema_version": 1,
-  "target_date": "2026-12-02"
+  "target_date": "2026-12-07"
 }

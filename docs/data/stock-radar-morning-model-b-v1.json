@@ -1,0 +1,63 @@
+{
+  "architecture": "국내 종가와 미국 시장 수익률 · Ridge",
+  "asof_date": "2026-12-04",
+  "fit_device": "cpu",
+  "generated_at": "2026-12-04T22:41:08.845402+00:00",
+  "historical_input_mode": "reconstructed",
+  "inference_device": "cpu",
+  "issue_stage": "premarket",
+  "markets": [
+    {
+      "asof_date": "2026-12-04",
+      "close": 5241.55,
+      "expected_index": 5185.602067489266,
+      "expected_return": -0.010673928992518313,
+      "interval": {
+        "high": 5431.779133456558,
+        "level": 0.8,
+        "low": 4939.425001521973
+      },
+      "issued_at": "2026-12-04T22:41:08.845402+00:00",
+      "market": "KOSPI",
+      "p_down": 0.7058902999613305,
+      "p_up": 0.29410970003866954,
+      "prediction_cutoff": "2026-12-04T22:40:51.956988+00:00",
+      "publication_id": "f5f3e86538218911bf39d301e8cd889f99e506bd084873f1cb97cae09be3ed33",
+      "run_id": "47439440389",
+      "target_date": "2026-12-07",
+      "trained_through": "2026-12-04",
+      "variant": "국내 종가와 미국 시장 수익률 · Ridge"
+    },
+    {
+      "asof_date": "2026-12-04",
+      "close": 711.39,
+      "expected_index": 705.4529664486884,
+      "expected_return": -0.008345680360015812,
+      "interval": {
+        "high": 740.1475648718623,
+        "level": 0.8,
+        "low": 670.7583680255143
+      },
+      "issued_at": "2026-12-04T22:41:08.845402+00:00",
+      "market": "KOSDAQ",
+      "p_down": 0.5946797030541878,
+      "p_up": 0.4053202969458122,
+      "prediction_cutoff": "2026-12-04T22:40:51.956988+00:00",
+      "publication_id": "f5f3e86538218911bf39d301e8cd889f99e506bd084873f1cb97cae09be3ed33",
+      "run_id": "47439440389",
+      "target_date": "2026-12-07",
+      "trained_through": "2026-12-04",
+      "variant": "국내 종가와 미국 시장 수익률 · Ridge"
+    }
+  ],
+  "model_name": "모델 B",
+  "prediction_cutoff": "2026-12-04T22:40:51.956988+00:00",
+  "production_weight": 0.0,
+  "publication_id": "f5f3e86538218911bf39d301e8cd889f99e506bd084873f1cb97cae09be3ed33",
+  "run_date": "2026-12-05",
+  "run_id": "47439440389",
+  "schema_version": "model_b_forecast_v1",
+  "target_close_at": "2026-12-07T06:30:00+00:00",
+  "target_date": "2026-12-07",
+  "trigger": "github_actions_cpu"
+}
