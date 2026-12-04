@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-04T11:22:09.967191+00:00",
+  "received_at": "2026-12-04T12:04:57.834338+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -96,9 +96,9 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1320.88,
-      "display": "1,320.88원",
-      "change_pct": 0.255,
+      "value": 1320.94,
+      "display": "1,320.94원",
+      "change_pct": 0.2596,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
@@ -106,9 +106,9 @@
     {
       "id": "dxy",
       "label": "달러 인덱스",
-      "value": 105.275,
-      "display": "105.28",
-      "change_pct": 0.225,
+      "value": 105.169,
+      "display": "105.17",
+      "change_pct": 0.124,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 51217.14,
-      "display": "51,217.14달러",
-      "change_pct": -2.24,
+      "value": 51054.55,
+      "display": "51,054.55달러",
+      "change_pct": -0.478,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1566.64,
-      "display": "1,566.64달러",
-      "change_pct": 3.1404,
+      "value": 1563.91,
+      "display": "1,563.91달러",
+      "change_pct": 3.8136,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -136,9 +136,9 @@
     {
       "id": "wti",
       "label": "WTI (서부 텍사스 원유)",
-      "value": 82.71,
-      "display": "82.71달러",
-      "change_pct": -1.956,
+      "value": 82.36,
+      "display": "82.36달러",
+      "change_pct": -2.371,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -146,9 +146,9 @@
     {
       "id": "brent",
       "label": "브렌트유",
-      "value": 91.03,
-      "display": "91.03달러",
-      "change_pct": -2.055,
+      "value": 90.59,
+      "display": "90.59달러",
+      "change_pct": -2.529,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -156,9 +156,9 @@
     {
       "id": "vix",
       "label": "VIX",
-      "value": 20.41,
-      "display": "20.41",
-      "change_pct": 10.558,
+      "value": 20.07,
+      "display": "20.07",
+      "change_pct": 8.717,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -176,9 +176,9 @@
     {
       "id": "gold",
       "label": "금 선물",
-      "value": 3672.2,
-      "display": "3,672.20달러",
-      "change_pct": -2.617,
+      "value": 3679.6,
+      "display": "3,679.60달러",
+      "change_pct": -2.421,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -186,9 +186,9 @@
     {
       "id": "copper",
       "label": "구리 선물",
-      "value": 5.58,
-      "display": "5.58달러",
-      "change_pct": -2.0277,
+      "value": 5.588,
+      "display": "5.59달러",
+      "change_pct": -1.8875,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -196,9 +196,9 @@
     {
       "id": "nq_futures",
       "label": "나스닥 선물",
-      "value": 27150.0,
-      "display": "27,150.00",
-      "change_pct": -1.831,
+      "value": 27168.5,
+      "display": "27,168.50",
+      "change_pct": -1.765,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -206,9 +206,9 @@
     {
       "id": "es_futures",
       "label": "S&P 선물",
-      "value": 7369.25,
-      "display": "7,369.25",
-      "change_pct": -0.624,
+      "value": 7373.25,
+      "display": "7,373.25",
+      "change_pct": -0.57,
       "date": "2026-12-04",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
