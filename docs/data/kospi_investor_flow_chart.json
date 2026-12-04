@@ -4,24 +4,18 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-12-03T09:43:44.922048+00:00",
+  "snapshot_received_at": "2026-12-04T11:16:23.915353+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-03",
+  "window_start": "2024-12-04",
   "window_label": "2년",
   "average_sessions": 20,
   "provisional_dates": [
-    "2026-12-03"
+    "2026-12-04"
   ],
   "revisions": [],
   "markets": {
     "KOSPI": {
       "sessions": [
-        {
-          "date": "2024-12-03",
-          "foreign_eok": 5645.1,
-          "institution_eok": 2795.8,
-          "personal_eok": -8337.6
-        },
         {
           "date": "2024-12-04",
           "foreign_eok": -4079.6,
@@ -2934,20 +2928,20 @@
         },
         {
           "date": "2026-12-03",
-          "foreign_eok": 7049.9,
-          "institution_eok": 7013.7,
-          "personal_eok": -23413.2
+          "foreign_eok": 6572.0,
+          "institution_eok": 6813.5,
+          "personal_eok": -22750.5
+        },
+        {
+          "date": "2026-12-04",
+          "foreign_eok": -10078.6,
+          "institution_eok": 4706.0,
+          "personal_eok": -4142.0
         }
       ]
     },
     "KOSDAQ": {
       "sessions": [
-        {
-          "date": "2024-12-03",
-          "foreign_eok": 2323.7,
-          "institution_eok": -212.9,
-          "personal_eok": -2213.4
-        },
         {
           "date": "2024-12-04",
           "foreign_eok": -154.3,
@@ -5860,9 +5854,15 @@
         },
         {
           "date": "2026-12-03",
-          "foreign_eok": 1994.5,
-          "institution_eok": 1578.5,
-          "personal_eok": -3741.4
+          "foreign_eok": 1890.1,
+          "institution_eok": 1569.3,
+          "personal_eok": -3618.9
+        },
+        {
+          "date": "2026-12-04",
+          "foreign_eok": 1246.8,
+          "institution_eok": -4360.6,
+          "personal_eok": 3195.7
         }
       ]
     }
