@@ -426,14 +426,39 @@ def test_backup_recovers_missing_publication_even_with_irrelevant_runs(commit, p
     assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['action'] == 'run'
 
 
+@pytest.mark.parametrize(('time', 'verification', 'expected'), [
+    ('08:58:00', 'success', 'run'),
+    ('09:00:00', 'success', 'skip'),
+    ('12:32:10', 'success', 'skip'),
+    ('12:32:10', 'failure', 'run'),
+    ('12:32:10', 'skipped', 'run'),
+])
+def test_late_backup_uses_verified_market_publication(commit, time, verification, expected):
+    run, jobs = runner(10)
+    jobs.append({'name': 'deploy_market / deploy', 'conclusion': 'success', 'completed_at': CHECKED,
+                 'steps': [{'name': 'Verify public market feeds and Android SQLite', 'conclusion': verification}]})
+    api, _ = actions_fixture(primary_jobs=[(run, jobs)])
+    instant = datetime.fromisoformat(f'{DAY}T{time}+09:00')
+    result = recovery.backup_decision(instant, REPO, undecided, api, '42', '1')
+    assert result['action'] == expected
+    if expected == 'skip':
+        assert result['reason'] == 'market_already_verified_after_forecast_deadline'
+        assert result['related_run_id'] == '10'
+
+
 @pytest.mark.parametrize('deployed, expected', [(True, 'skip'), (False, 'deploy')])
-def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed, expected):
+@pytest.mark.parametrize('time', ['08:10:00', '12:32:10'])
+def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed, expected, time):
     collectors = dict.fromkeys(('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
                                 'unofficial_numerics', 'market_history', 'cfd', 'sec'), 'success')
     sources = dict.fromkeys(('overseas_prices', 'market_indicators', 'cfd', 'sec'), 'verified')
     forecast = commit(SUBJECT, status(morning_collectors=collectors, morning_source_checks=sources), marker=DAY)
-    api, _ = actions_fixture(primary_jobs=[runner(10)])
-    assert recovery.backup_decision(NOW, REPO, lambda: forecast if deployed else None, api, '42', '1')['action'] == expected
+    run, jobs = runner(10)
+    jobs.append({'name': 'deploy_market / deploy', 'conclusion': 'success', 'completed_at': CHECKED,
+                 'steps': [{'name': 'Verify public market feeds and Android SQLite', 'conclusion': 'success'}]})
+    api, _ = actions_fixture(primary_jobs=[(run, jobs)])
+    instant = datetime.fromisoformat(f'{DAY}T{time}+09:00')
+    assert recovery.backup_decision(instant, REPO, lambda: forecast if deployed else None, api, '42', '1')['action'] == expected
 
 
 def test_duplicate_backup_and_later_scheduled_reruns_are_bounded(commit):

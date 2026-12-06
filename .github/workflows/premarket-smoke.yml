@@ -16,12 +16,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 1
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -41,6 +41,7 @@ jobs:
             tests/test_premarket_trading_day_gate.py \
             tests/test_premarket_workflow_smoke.py \
             tests/test_morning_recovery.py \
+            tests/test_pages_artifact_wait.py \
             tests/test_unofficial_numerics.py
 
       - name: Forecast market UI browser smoke
