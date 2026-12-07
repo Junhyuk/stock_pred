@@ -19,9 +19,10 @@ def collectors_complete(outcomes):
     return isinstance(outcomes, dict) and outcomes.keys() == names and all(v == 'success' for v in outcomes.values())
 
 
-def source_checks_complete(checks):
+def source_checks_complete(checks, *, allow_retained_cfd=False):
     return (isinstance(checks, dict) and checks.keys() == {'overseas_prices', 'market_indicators', 'cfd', 'sec'}
-            and all(value == 'verified' for value in checks.values()))
+            and all(value == 'verified' or (allow_retained_cfd and source == 'cfd'
+                and value in ('partial', 'retained')) for source, value in checks.items()))
 
 
 def _clock(value):

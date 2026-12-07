@@ -68,6 +68,7 @@ jobs:
         id: recovery
         env:
           MORNING_TRIGGER: ${{ inputs.recovery && 'backup' || github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
+          RECOVERY_SCHEDULE: ${{ inputs.recovery && github.event.schedule || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           JOB_STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \

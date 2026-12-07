@@ -42,7 +42,8 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
         return yaml.load((workflows / name).read_bytes(), Loader=yaml.BaseLoader)
 
     credit, morning = read("margin-credit.yml"), read("premarket-research-forecast.yml")
-    assert {s["cron"] for s in credit["on"]["schedule"]} == set(SLOTS)
+    extra_crons = {"38 22 * * *", "7 23 * * *"}
+    assert {s["cron"] for s in credit["on"]["schedule"]} == set(SLOTS) | extra_crons
     assert credit["concurrency"]["group"] in morning["concurrency"]["group"]
     assert credit["concurrency"]["queue"] == morning["concurrency"]["queue"] == "max"
     steps = credit["jobs"]["credit"]["steps"]
@@ -82,6 +83,9 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     check, recover = jobs["check_recovery"], jobs["recover_morning"]
     assert check["permissions"] == {"actions": "read", "contents": "read", "pages": "read"}
     assert "45 22 * * *" in check["if"] and "check_morning_recovery" in check["if"]
+    for cron in ("38 22 * * *", "7 23 * * *"):
+        assert cron in check["if"] and cron not in jobs["credit"]["if"]
+    assert check["steps"][1]["env"]["RECOVERY_SCHEDULE"] == "${{ github.event.schedule }}"
     assert check["steps"][0]["with"]["fetch-depth"] == "0"
     assert check["steps"][1]["run"].endswith("scripts/morning_recovery.py --backup-check")
     assert recover["uses"] == "./.github/workflows/premarket-research-forecast.yml"
@@ -90,5 +94,8 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     assert "github.event_name == 'schedule'" in recover["if"] and "github.run_attempt == '1'" in recover["if"]
     assert all(f"outputs.action == '{action}'" in recover["if"] for action in ("run", "deploy"))
     assert "inputs.recovery && format(" in morning["concurrency"]["group"]
+    market_recovery = next(step for step in morning["jobs"]["market_data"]["steps"] if step.get("id") == "recovery")
+    assert market_recovery["env"]["RECOVERY_SCHEDULE"] == "${{ inputs.recovery && github.event.schedule || '' }}"
     assert jobs["credit"]["needs"] == "recover_morning" and "!cancelled()" in jobs["credit"]["if"]
     assert "!inputs.check_morning_recovery" in jobs["credit"]["if"]
+    assert all(cron in jobs["credit"]["if"] for cron in SLOTS)

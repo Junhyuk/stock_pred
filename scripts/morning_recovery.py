@@ -23,6 +23,9 @@ from roboquant.research_publication import (
 
 KST = ZoneInfo('Asia/Seoul')
 MORNING_DEADLINE = clock_time(9)
+BACKUP_SLOTS = {'38 22 * * *': '07:38', '45 22 * * *': '07:45', '7 23 * * *': '08:07'}
+STANDARD_BACKUP_SLOT = '07:45'
+SUPPLEMENTAL_COLLECTION_DEADLINE = clock_time(8, 35)
 STATUS = 'docs/data/automation_status.json'
 BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com'
 FINAL_SUBJECT = 'Publish verified forecast context and economic calendar observations.'
@@ -42,7 +45,7 @@ def complete(status, day, repository):
     if 'morning_collectors' in status and (
         not collectors_complete(status['morning_collectors'])
         or ('morning_benchmark_check' in status and (status['morning_benchmark_check'] or {}).get('step') != 'success')
-        or not source_checks_complete(status.get('morning_source_checks'))
+        or not source_checks_complete(status.get('morning_source_checks'), allow_retained_cfd=True)
     ):
         return False
     inputs = status.get('inputs') or {}
@@ -196,6 +199,12 @@ def daily_market_jobs(api, workflow, now, *, backup=False):
                 if (job['name'] != job_name or not job.get('runner_id') or not job.get('started_at')
                         or job.get('conclusion') == 'skipped' or local_clock(job['started_at']).date() != local.date()):
                     continue
+                if backup and not any(
+                    step['name'] == 'Install market collectors'
+                    and step.get('conclusion') in ('success', 'failure', 'cancelled', 'timed_out')
+                    for step in job.get('steps', ())
+                ):
+                    continue
                 yield run, job
         if len(runs) < params['per_page']:
             break
@@ -210,7 +219,11 @@ def verified_market_release(jobs, local_day):
                for job in jobs)
 
 
-def backup_decision(now, repository, get_live, api, run_id, attempt):
+def supplemental_window_closed(now, slot):
+    return slot != STANDARD_BACKUP_SLOT and now.astimezone(KST).time() >= SUPPLEMENTAL_COLLECTION_DEADLINE
+
+
+def backup_decision(now, repository, get_live, api, run_id, attempt, *, slot=STANDARD_BACKUP_SLOT):
     local = now.astimezone(KST)
     day = local.date().isoformat()
     result = {'action': 'skip', 'revision': '', 'kst_date': day}
@@ -218,8 +231,9 @@ def backup_decision(now, repository, get_live, api, run_id, attempt):
         return {**result, 'reason': 'backup_attempt_already_consumed'}
     if local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day:
         return {**result, 'reason': 'original_schedule_is_from_another_kst_date'}
-    if local.time() < clock_time(7, 45):
-        return {**result, 'reason': 'before_0745_kst'}
+    scheduled_time = clock_time.fromisoformat(slot)
+    if local.time() < scheduled_time:
+        return {**result, 'reason': f'before_{scheduled_time:%H%M}_kst'}
     published_run = None
     for run, job in daily_market_jobs(api, 'premarket-research-forecast.yml', now):
         line = (f"Morning run {run['id']} · {run['event']} · market_data "
@@ -234,11 +248,15 @@ def backup_decision(now, repository, get_live, api, run_id, attempt):
         if (published_run is None and local.time() >= MORNING_DEADLINE and job['conclusion'] == 'success'
                 and verified_market_release(attempt_jobs(api, run, run['run_attempt']), local.date())):
             published_run = str(run['id'])
-    for run, job in daily_market_jobs(api, 'margin-credit.yml', now, backup=True):
+    decision = decide(now, repository, get_live)
+    if decision['action'] != 'run':
+        return decision
+    if supplemental_window_closed(now, slot):
+        return {**result, 'reason': 'supplemental_collection_window_closed'}
+    for run, _ in daily_market_jobs(api, 'margin-credit.yml', now, backup=True):
         if str(run['id']) != run_id:
             return {**result, 'reason': 'backup_already_started', 'related_run_id': str(run['id'])}
-    decision = decide(now, repository, get_live)
-    if decision['action'] == 'run' and published_run is not None:
+    if published_run is not None:
         return {**result, 'reason': 'market_already_verified_after_forecast_deadline',
                 'related_run_id': published_run}
     return decision
@@ -247,7 +265,7 @@ def backup_decision(now, repository, get_live, api, run_id, attempt):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--pages-url', help='Override the Pages site URL from the repository API')
-    parser.add_argument('--backup-check', action='store_true', help='Check the 07:45 schedule and prior runner jobs')
+    parser.add_argument('--backup-check', action='store_true', help='Check the scheduled recovery slot and prior runner jobs')
     args = parser.parse_args()
     repository = os.environ['GITHUB_REPOSITORY']
 
@@ -267,17 +285,21 @@ def main():
 
     now = datetime.now(UTC)
     trigger = os.environ.get('MORNING_TRIGGER', 'manual')
+    schedule = os.environ.get('RECOVERY_SCHEDULE')
+    slot = BACKUP_SLOTS[schedule] if schedule else STANDARD_BACKUP_SLOT
     run_id = os.environ.get('GITHUB_RUN_ID', '')
     attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '1')
     day = now.astimezone(KST).date().isoformat()
     if args.backup_check:
-        result = backup_decision(now, repository, get_live, api, run_id, attempt)
+        result = backup_decision(now, repository, get_live, api, run_id, attempt, slot=slot)
     elif run_id and (
             (trigger == 'backup' and attempt != '1')
             or local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day):
         result = {'action': 'skip', 'revision': '', 'kst_date': day, 'reason': 'stale_schedule_or_backup_rerun'}
     else:
         result = decide(now, repository, get_live)
+    if trigger == 'backup' and result['action'] == 'run' and supplemental_window_closed(datetime.now(UTC), slot):
+        result.update(action='skip', reason='supplemental_collection_window_closed')
     window_closed = now.astimezone(KST).time() >= MORNING_DEADLINE
     result['forecast_window'] = 'closed' if window_closed else 'open'
     market_only = window_closed and result['action'] == 'run'
@@ -303,8 +325,8 @@ def main():
                              f"`{result['verified_revision']}`\n\n")
             if related := result.get('related_run_id'):
                 stream.write(f"Actions run {related}\n\n")
-            slot = '07:45' if trigger.startswith('backup') else '07:30'
-            stream.write(f"예약 시각 {result['kst_date']} {slot} KST · 트리거 {trigger} · "
+            scheduled_slot = slot if trigger.startswith('backup') else '07:30'
+            stream.write(f"예약 시각 {result['kst_date']} {scheduled_slot} KST · 트리거 {trigger} · "
                          f"러너 확인 {datetime.now(KST):%Y-%m-%d %H:%M:%S} KST\n")
             if started := os.environ.get('JOB_STARTED_AT'):
                 stamp = datetime.fromisoformat(started).astimezone(KST)

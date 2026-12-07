@@ -2,8 +2,10 @@ name: Official margin credit
 
 on:
   schedule:
-    # Daily 07:45 KST fallback and 18:30 KST on XKRX trading days.
+    # Daily 07:38, 07:45, 08:07 KST recovery and XKRX trading-day 18:30 credit.
+    - cron: "38 22 * * *"
     - cron: "45 22 * * *"
+    - cron: "7 23 * * *"
     - cron: "30 9 * * 1-5"
   workflow_dispatch:
     inputs:
@@ -23,7 +25,10 @@ concurrency:
 
 jobs:
   check_recovery:
-    if: github.ref == 'refs/heads/master' && (github.event.schedule == '45 22 * * *' || inputs.check_morning_recovery)
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (contains(fromJSON('["38 22 * * *", "45 22 * * *", "7 23 * * *"]'), github.event.schedule)
+      || inputs.check_morning_recovery)
     runs-on: ubuntu-latest
     timeout-minutes: 4
     permissions:
@@ -43,13 +48,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MORNING_TRIGGER: ${{ inputs.check_morning_recovery && 'backup-check' || 'backup' }}
+          RECOVERY_SCHEDULE: ${{ github.event.schedule }}
           PYTHONPATH: src
         run: python3 scripts/morning_recovery.py --backup-check
 
   recover_morning:
     needs: check_recovery
     if: >-
-      github.event_name == 'schedule' && github.event.schedule == '45 22 * * *'
+      github.event_name == 'schedule'
       && github.run_attempt == '1' && (needs.check_recovery.outputs.action == 'run' || needs.check_recovery.outputs.action == 'deploy')
     permissions:
       contents: write
@@ -64,7 +70,10 @@ jobs:
 
   credit:
     needs: recover_morning
-    if: "!cancelled() && github.ref == 'refs/heads/master' && !inputs.check_morning_recovery"
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && !inputs.check_morning_recovery
+      && (github.event_name == 'workflow_dispatch' || github.event.schedule == '45 22 * * *'
+      || github.event.schedule == '30 9 * * 1-5')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

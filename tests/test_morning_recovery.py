@@ -367,10 +367,54 @@ def actions_fixture(primary_jobs=(), backup_jobs=(), created_at=PREPARED):
 
 def runner(run_id, *, event='schedule', status='completed', name='market_data', conclusion='success',
            assigned=True, branch='master', created_at=PREPARED, started_at=CHECKED, attempt=1):
+    steps = [{'name': 'Install market collectors', 'conclusion': conclusion}]
     return ({'id': run_id, 'event': event, 'head_branch': branch, 'status': status,
              'created_at': created_at, 'run_attempt': attempt},
             [{'name': name, 'runner_id': 123 if assigned else None, 'started_at': started_at,
-              'status': 'completed' if conclusion else 'in_progress', 'conclusion': conclusion}])
+              'status': 'completed' if conclusion else 'in_progress', 'conclusion': conclusion, 'steps': steps}])
+
+
+@pytest.mark.parametrize(('slot', 'checked', 'action'), [
+    ('07:38', '07:37:59', 'skip'),
+    ('07:38', '07:38:00', 'run'),
+    ('08:07', '08:06:59', 'skip'),
+    ('08:07', '08:07:00', 'run'),
+    ('08:07', '08:34:59', 'run'),
+    ('07:38', '08:35:00', 'skip'),
+    ('08:07', '12:00:00', 'skip'),
+])
+def test_github_only_backup_slots_limit_new_collection(commit, slot, checked, action):
+    api, _ = actions_fixture()
+    instant = datetime.fromisoformat(f'{DAY}T{checked}+09:00')
+    assert recovery.backup_decision(instant, REPO, undecided, api, '42', '1', slot=slot)['action'] == action
+
+
+def test_redeploy_only_job_does_not_consume_market_recovery(commit):
+    run, jobs = runner(41, name='recover_morning / market_data')
+    jobs[0]['steps'][0]['conclusion'] = 'skipped'
+    api, _ = actions_fixture(backup_jobs=[(run, jobs)])
+    assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['action'] == 'run'
+
+
+def test_supplemental_collection_checks_the_clock_again_on_its_runner(commit, monkeypatch, actions_files):
+    before = datetime.fromisoformat(f'{DAY}T08:34:59+09:00')
+    deadline = datetime.fromisoformat(f'{DAY}T08:35:00+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = [before, deadline, deadline]
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setenv('MORNING_TRIGGER', 'backup')
+    monkeypatch.setenv('RECOVERY_SCHEDULE', '7 23 * * *')
+    monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
+    monkeypatch.setenv('GITHUB_RUN_ID', '123')
+    monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '1')
+    monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **kwargs: {'created_at': before.isoformat()})
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py'])
+    summary, output = actions_files
+    recovery.main()
+    assert 'action=skip' in output.read_text()
+    assert 'reason=supplemental_collection_window_closed' in output.read_text()
+    assert '08:07 KST' in summary.read_text()
 
 
 def test_probe_accepts_only_actual_market_jobs_for_this_kst_day():
@@ -447,8 +491,9 @@ def test_late_backup_uses_verified_market_publication(commit, time, verification
 
 
 @pytest.mark.parametrize('deployed, expected', [(True, 'skip'), (False, 'deploy')])
-@pytest.mark.parametrize('time', ['08:10:00', '12:32:10'])
-def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed, expected, time):
+@pytest.mark.parametrize(('time', 'slot'), [('08:10:00', '07:45'), ('12:32:10', '07:45'),
+                                          ('08:35:00', '08:07')])
+def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed, expected, time, slot):
     collectors = dict.fromkeys(('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
                                 'unofficial_numerics', 'market_history', 'cfd', 'sec'), 'success')
     sources = dict.fromkeys(('overseas_prices', 'market_indicators', 'cfd', 'sec'), 'verified')
@@ -456,9 +501,11 @@ def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed,
     run, jobs = runner(10)
     jobs.append({'name': 'deploy_market / deploy', 'conclusion': 'success', 'completed_at': CHECKED,
                  'steps': [{'name': 'Verify public market feeds and Android SQLite', 'conclusion': 'success'}]})
-    api, _ = actions_fixture(primary_jobs=[(run, jobs)])
+    api, _ = actions_fixture(primary_jobs=[(run, jobs)],
+                             backup_jobs=[runner(41, name='recover_morning / market_data')])
     instant = datetime.fromisoformat(f'{DAY}T{time}+09:00')
-    assert recovery.backup_decision(instant, REPO, lambda: forecast if deployed else None, api, '42', '1')['action'] == expected
+    result = recovery.backup_decision(instant, REPO, lambda: forecast if deployed else None, api, '42', '1', slot=slot)
+    assert result['action'] == expected
 
 
 def test_duplicate_backup_and_later_scheduled_reruns_are_bounded(commit):
@@ -475,13 +522,16 @@ def test_duplicate_backup_and_later_scheduled_reruns_are_bounded(commit):
 
 
 
-@pytest.mark.parametrize('missing', [True, False])
-def test_retained_or_missing_source_receipt_keeps_followup_due(commit, missing):
+@pytest.mark.parametrize(('source', 'coverage', 'action'), [
+    (None, None, 'run'), ('market_indicators', 'retained', 'run'),
+    ('cfd', 'retained', 'skip'), ('cfd', 'partial', 'skip'),
+])
+def test_retained_cfd_alone_does_not_repeat_verified_forecasts(commit, source, coverage, action):
     collectors = dict.fromkeys(('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',
                                 'unofficial_numerics', 'market_history', 'cfd', 'sec'), 'success')
     report = status(morning_collectors=collectors)
-    if not missing:
-        report['morning_source_checks'] = {'overseas_prices': 'verified', 'market_indicators': 'verified',
-                                           'cfd': 'retained', 'sec': 'verified'}
-    commit(SUBJECT, report, marker=DAY)
-    assert recovery.decide(NOW, REPO, undecided)['action'] == 'run'
+    if source is not None:
+        report['morning_source_checks'] = dict.fromkeys(('overseas_prices', 'market_indicators', 'cfd', 'sec'), 'verified')
+        report['morning_source_checks'][source] = coverage
+    forecast = commit(SUBJECT, report, marker=DAY)
+    assert recovery.decide(NOW, REPO, lambda: forecast)['action'] == action
