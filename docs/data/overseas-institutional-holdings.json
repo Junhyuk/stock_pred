@@ -1,12 +1,12 @@
 {
-  "as_of": "2026-12-07",
+  "as_of": "2026-12-08",
   "coverage": "selected_filings",
   "manager_checks": {
     "1024896": {
       "accessions": [
         "0000929638-26-004323"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-11-16",
       "manager": "Cantor Fitzgerald, L. P.",
       "period_end": "2026-09-30",
@@ -16,7 +16,7 @@
       "accessions": [
         "0001359262-26-000006"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-11-06",
       "manager": "Makena Capital Management LLC",
       "period_end": "2026-09-30",
@@ -26,7 +26,7 @@
       "accessions": [
         "0001062993-26-005956"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-11-13",
       "manager": "GQG Partners LLC",
       "period_end": "2026-09-30",
@@ -36,7 +36,7 @@
       "accessions": [
         "0001892688-26-000184"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-11-16",
       "manager": "Metavasi Capital LP",
       "period_end": "2026-09-30",
@@ -46,7 +46,7 @@
       "accessions": [
         "0002069260-26-000005"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-10-21",
       "manager": "Capstone Capital Management Ltd",
       "period_end": "2026-09-30",
@@ -56,7 +56,7 @@
       "accessions": [
         "0001172661-26-004565"
       ],
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "filing_date": "2026-10-16",
       "manager": "Millennium Capital Advisors, LLC",
       "period_end": "2026-09-30",
