@@ -566,6 +566,8 @@ def test_retained_cfd_alone_does_not_repeat_verified_forecasts(commit, source, c
 
 
 @pytest.mark.parametrize(('slot', 'checked', 'prior', 'action'), [
+    ('07:30', '07:29:59', False, 'skip'),
+    ('07:30', '07:30:01', False, 'run'),
     ('07:36', '07:36:01', False, 'run'),
     ('07:57', '07:57:01', True, 'run'),
     ('08:17', '08:35:00', False, 'skip'),
@@ -584,7 +586,7 @@ def test_external_recovers_a_missing_schedule_or_skips_verified_market(commit, s
 
 
 @pytest.mark.parametrize(('day', 'slot', 'valid'), [
-    (DAY, '07:36', True), (DAY, '09:07', True),
+    (DAY, '07:30', True), (DAY, '07:36', True), (DAY, '09:07', True),
     ('2026-12-02', '07:36', False), (DAY, '07:45', False), ('', '07:36', False),
 ])
 def test_external_only_accepts_a_current_dated_slot(day, slot, valid):

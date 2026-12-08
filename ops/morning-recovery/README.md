@@ -1,6 +1,6 @@
 # Independent morning recovery
 
-Cloudflare checks the published morning receipt at 07:36, 07:57, 08:17 and 09:07 KST. The Worker has scheduled triggers only. GitHub Actions performs recovery under the existing publication lock. A failure that affects both GitHub's dispatch API and its schedule can still prevent a run. Cloudflare records the dispatch failure independently.
+Cloudflare checks the published morning receipt at 07:30, 07:36, 07:57, 08:17 and 09:07 KST. The Worker has scheduled triggers only. GitHub Actions performs recovery under the existing publication lock, including when its own 07:30 run and the Worker dispatch arrive together. A failure that affects both GitHub's dispatch API and its schedule can still prevent a run. Cloudflare records the dispatch failure independently.
 
 ## Activate
 

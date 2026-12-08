@@ -1,4 +1,5 @@
 const SLOTS = new Map([
+  ['30 22 * * *', '07:30'],
   ['36 22 * * *', '07:36'],
   ['57 22 * * *', '07:57'],
   ['17 23 * * *', '08:17'],
@@ -87,7 +88,7 @@ export async function checkMorning(event, env, {
   fetch = globalThis.fetch, now = Date.now(), logger = console,
 } = {}) {
   const smoke = env.WATCHDOG_SMOKE === 'true';
-  const slot = smoke ? '07:36' : SLOTS.get(event.cron);
+  const slot = smoke ? '07:30' : SLOTS.get(event.cron);
   const day = SEOUL_DATE.format(event.scheduledTime);
   const report = { day, slot, smoke };
   if (!slot || SEOUL_DATE.format(now) !== day

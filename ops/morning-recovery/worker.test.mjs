@@ -66,6 +66,15 @@ test('a missed morning sends a current dated recovery with an installation token
   });
 });
 
+test('a missing receipt at 07:30 dispatches recovery for the scheduled KST date', async () => {
+  const scheduledTime = Date.parse('2026-12-09T07:30:00+09:00');
+  const up = upstream();
+  assert.equal(await checkMorning({ cron: '30 22 * * *', scheduledTime }, env, { ...up, now: scheduledTime }), 'dispatched');
+  assert.deepEqual(JSON.parse(up.calls.at(-1).init.body), {
+    ref: 'master', inputs: { recovery_date: '2026-12-09', recovery_slot: '07:30' },
+  });
+});
+
 test('stale ticks must not dispatch for a different KST date or after the 08:35 cutoff', async () => {
   for (const instant of ['2026-12-09T07:36:00+09:00', '2026-12-08T08:35:00+09:00']) {
     const up = upstream();
@@ -91,7 +100,7 @@ test('smoke reaches the runner with publishing disabled', async () => {
   assert.equal(await checkMorning({ cron: '*/5 * * * *', scheduledTime: now }, { ...env, WATCHDOG_SMOKE: 'true' }, up), 'dispatched');
   assert.equal(up.calls.length, 2);
   assert.deepEqual(JSON.parse(up.calls.at(-1).init.body).inputs, {
-    recovery_date: '2026-12-08', recovery_slot: '07:36', check_morning_recovery: true,
+    recovery_date: '2026-12-08', recovery_slot: '07:30', check_morning_recovery: true,
   });
 });
 
@@ -103,5 +112,5 @@ test('GitHub rejection is an invocation failure and the body is never logged', a
 test('configured production slots match the worker and public routes are disabled', () => {
   const config = readFileSync(new URL('wrangler.toml', import.meta.url), 'utf8');
   assert.match(config, /workers_dev = false\npreview_urls = false/);
-  assert.match(config, /crons = \["36 22 \* \* \*", "57 22 \* \* \*", "17 23 \* \* \*", "7 0 \* \* \*"\]/);
+  assert.match(config, /crons = \["30 22 \* \* \*", "36 22 \* \* \*", "57 22 \* \* \*", "17 23 \* \* \*", "7 0 \* \* \*"\]/);
 });
