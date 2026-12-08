@@ -4,28 +4,18 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-12-04T22:40:24.679233+00:00",
+  "snapshot_received_at": "2026-12-08T00:38:29.827302+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-05",
+  "window_start": "2024-12-08",
   "window_label": "2년",
   "average_sessions": 20,
-  "provisional_dates": [],
+  "provisional_dates": [
+    "2026-12-08"
+  ],
   "revisions": [],
   "markets": {
     "KOSPI": {
       "sessions": [
-        {
-          "date": "2024-12-05",
-          "foreign_eok": -3164.4,
-          "institution_eok": 562.1,
-          "personal_eok": 1636.6
-        },
-        {
-          "date": "2024-12-06",
-          "foreign_eok": -2842.6,
-          "institution_eok": 8256.1,
-          "personal_eok": -5816.3
-        },
         {
           "date": "2024-12-09",
           "foreign_eok": 1048.8,
@@ -2929,23 +2919,23 @@
           "foreign_eok": -10078.6,
           "institution_eok": 4706.0,
           "personal_eok": -4142.0
+        },
+        {
+          "date": "2026-12-07",
+          "foreign_eok": -5946.0,
+          "institution_eok": -3034.0,
+          "personal_eok": 80.7
+        },
+        {
+          "date": "2026-12-08",
+          "foreign_eok": -1595.6,
+          "institution_eok": 1020.7,
+          "personal_eok": -29.1
         }
       ]
     },
     "KOSDAQ": {
       "sessions": [
-        {
-          "date": "2024-12-05",
-          "foreign_eok": -220.9,
-          "institution_eok": 387.1,
-          "personal_eok": -88.4
-        },
-        {
-          "date": "2024-12-06",
-          "foreign_eok": 350.4,
-          "institution_eok": 1416.2,
-          "personal_eok": -1747.0
-        },
         {
           "date": "2024-12-09",
           "foreign_eok": 2063.7,
@@ -5849,6 +5839,18 @@
           "foreign_eok": 1246.8,
           "institution_eok": -4360.6,
           "personal_eok": 3195.7
+        },
+        {
+          "date": "2026-12-07",
+          "foreign_eok": -909.0,
+          "institution_eok": -1486.4,
+          "personal_eok": 2387.8
+        },
+        {
+          "date": "2026-12-08",
+          "foreign_eok": -1032.3,
+          "institution_eok": -252.1,
+          "personal_eok": 1263.3
         }
       ]
     }
