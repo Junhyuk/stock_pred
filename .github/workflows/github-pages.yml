@@ -28,6 +28,7 @@ on:
       - scripts/stage_market_indicator_pages.py
       - scripts/export_stock_radar_forecasts.py
       - scripts/export_stock_radar_credit.py
+      - scripts/verify_live_market_release.py
       - configs/stock_radar_forecast_approvals.json
       - .github/workflows/github-pages.yml
 
@@ -123,6 +124,7 @@ jobs:
       - name: Verify public market feeds and Android SQLite
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          MARKET_RAW_REPOSITORY_URL: https://raw.githubusercontent.com/${{ github.repository }}
           PHASE: ${{ inputs.phase || 'push' }}
           EVENT_NAME: ${{ github.event_name }}
           REQUIRE_MORNING_COMPLETE: ${{ inputs.require_morning_complete }}
