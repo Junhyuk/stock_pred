@@ -1,4 +1,5 @@
 """Check CDN verification independently of successful build and deployment steps."""
+import hashlib
 import json
 from unittest.mock import Mock
 
@@ -6,6 +7,16 @@ import pytest
 
 from scripts.verify_live_market_release import verify_live
 from roboquant.research_publication import collectors_complete
+
+
+def write_closes(directory):
+    payload = b'{"schema_version":"market_closes_v1","run_id":"close","markets":{}}'
+    (directory / 'market_closes.json').write_bytes(payload)
+    (directory / 'market_closes_publication.json').write_text(json.dumps({
+        'schema_version': 'market_closes_publication_v1', 'run_id': 'close',
+        'publication_checked_at': '2026-12-08T02:00:00Z',
+        'payload_checksums': {'market_closes.json': hashlib.sha256(payload).hexdigest()},
+    }))
 
 
 def test_receipt_requires_every_collector_even_if_forecasts_are_ready():
@@ -25,14 +36,19 @@ def test_live_verification_proves_staged_files_are_served(tmp_path):
     (tmp_path / 'data').mkdir()
     for name, payload in files.items():
         (tmp_path / name).write_text(json.dumps(payload))
+    write_closes(tmp_path / 'data')
     db = 'data/market-indicators-v1.sqlite'
     (tmp_path / db).write_bytes(b'new')
     def read(name, size):
         return (tmp_path / name).read_bytes()
     assert verify_live(tmp_path, read, phase='market')['revision'] == 'f' * 40
-    for changed in ('market-release.json', 'data/market-indicator-catalog.json', db):
+    for changed in ('market-release.json', 'data/market-indicator-catalog.json', db,
+                    'data/market_closes.json', 'data/market_closes_publication.json'):
         with pytest.raises(ValueError, match=changed):
             verify_live(tmp_path, lambda n, s: b'old' if n == changed else read(n, s), phase='market')
+    (tmp_path / 'data/market_closes.json').write_bytes(b'{}')
+    with pytest.raises(ValueError, match='market close publication'):
+        verify_live(tmp_path, read, phase='market')
 
 
 def test_missing_sources_keep_the_old_observation_date(tmp_path):
@@ -81,6 +97,7 @@ def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path, m
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('{}')
+    write_closes(tmp_path / 'data')
     (tmp_path / CORE[0]).write_text(json.dumps({'revision': 'f' * 40}))
     (tmp_path / CORE[2]).write_text(json.dumps({'sha256': 'tested-at-staging'}))
     source_names = ('overseas_prices', 'market_indicators', 'fsc_context', 'derivative_statistics',

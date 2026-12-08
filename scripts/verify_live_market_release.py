@@ -16,7 +16,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from roboquant.research_publication import collectors_complete, source_checks_complete
+from roboquant.research_publication import CLOSE_FILES, collectors_complete, source_checks_complete, verified_market_closes
 
 MORNING_RECEIPT = 'data/stock-radar-morning-v1.json'
 MORNING_B = 'data/stock-radar-morning-model-b-v1.json'
@@ -29,7 +29,9 @@ KST = ZoneInfo('Asia/Seoul')
 
 
 def verify_live(site, read, *, phase, scheduled=False):
-    names = [*CORE, MORNING_RECEIPT]
+    close_paths = [f'data/{name}' for name in CLOSE_FILES]
+    closes = verified_market_closes((site / close_paths[0]).read_bytes(), json.loads((site / close_paths[1]).read_bytes()))
+    names = [*CORE, *close_paths, MORNING_RECEIPT]
     receipt = json.loads((site / MORNING_RECEIPT).read_bytes())
     if receipt.get('schema_version') != 1 or type(receipt.get('complete')) is not bool:
         raise ValueError('Invalid Android morning receipt')
@@ -54,6 +56,10 @@ def verify_live(site, read, *, phase, scheduled=False):
         list(pool.map(compare, names))
     result = json.loads((site / 'market-release.json').read_bytes())
     result['sqlite_sha256'] = json.loads((site / CORE[2]).read_bytes())['sha256']
+    result['market_closes'] = {
+        market: {'session_date': row.get('session_date'), 'status': row.get('status')}
+        for market, row in closes['markets'].items()
+    }
     if scheduled and phase == 'forecast':
         today = datetime.now(KST).date().isoformat()
         if (status.get('morning_benchmark_check') or {}).get('step') != 'success':

@@ -58,6 +58,7 @@ jobs:
       forecast_window: ${{ steps.recovery.outputs.forecast_window }}
       revision: ${{ steps.publish.outputs.revision }}
       cache_key: ${{ steps.handoff.outputs.cache_key }}
+      close_collection: ${{ steps.korean_closes.outcome }}
     env:
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
       PYTHONDONTWRITEBYTECODE: "1"
@@ -95,7 +96,7 @@ jobs:
         run: python scripts/accuracy_operation.py --phase gate --mode morning
       - name: Install market collectors
         if: steps.operation.outputs.collect == 'true'
-        run: python -m pip install 'pandas>=2.2' 'exchange-calendars>=4.5' 'scikit-learn==1.9.1' 'cryptography>=42' pyyaml
+        run: python -m pip install 'pandas>=2.2' 'exchange-calendars>=4.5' 'scikit-learn==1.9.1' 'cryptography>=42' 'yfinance>=0.2' pyyaml
       - name: Restore authenticated private cache
         if: steps.operation.outputs.collect == 'true'
         uses: actions/cache/restore@v5
@@ -109,6 +110,18 @@ jobs:
         env:
           FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
         run: python scripts/accuracy_operation.py --phase cache-open --mode morning
+      - name: Collect completed Korean index closes
+        id: korean_closes
+        if: steps.operation.outputs.collect == 'true'
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          candidate=$(mktemp -d "$RUNNER_TEMP/market-closes.XXXXXX")
+          cp docs/data/market_closes{,_publication}.json "$candidate/"
+          python scripts/collect_market_closes.py --db data/processed/index_forecast.sqlite \
+            --output "$candidate/market_closes.json" --now "$(date -u +%FT%TZ)"
+          cp "$candidate"/market_closes{,_publication}.json docs/data/
       - name: Collect SKHY and KORU closing prices
         id: overseas_prices
         if: steps.operation.outputs.collect == 'true'
@@ -292,6 +305,7 @@ jobs:
         if: steps.operation.outputs.allowed == 'true'
         run: python -m pytest -q tests/test_premarket_trading_day_gate.py tests/test_premarket_workflow_smoke.py tests/test_postclose_protocol.py tests/test_index_constituents.py
       - name: Restore authenticated private cache
+        id: private_cache
         if: steps.operation.outputs.allowed == 'true' && steps.operation.outputs.mode != 'validate'
         uses: actions/cache/restore@v5
         with:
@@ -304,6 +318,19 @@ jobs:
         env:
           FORECAST_CACHE_KEY: ${{ secrets.FORECAST_CACHE_KEY }}
         run: python scripts/accuracy_operation.py --phase cache-open --mode "${{ steps.operation.outputs.mode }}"
+      - name: Require the current Korean close handoff
+        if: steps.operation.outputs.mode == 'morning' && steps.operation.outputs.allowed == 'true'
+        env:
+          CLOSE_COLLECTION: ${{ needs.market_data.outputs.close_collection }}
+          HANDOFF_KEY: ${{ needs.market_data.outputs.cache_key }}
+          EXACT_CACHE_HIT: ${{ steps.private_cache.outputs.cache-hit }}
+          CACHE_READY: ${{ steps.cache_open.outputs.cache_ready }}
+        run: |
+          if [[ "$CLOSE_COLLECTION" != success || -z "$HANDOFF_KEY" || "$EXACT_CACHE_HIT" != true || "$CACHE_READY" != true ]] \
+              || [[ ! -s data/processed/index_forecast.sqlite ]]; then
+            echo '::error::Morning forecast requires the verified close collection and its current encrypted SQLite handoff.'
+            exit 1
+          fi
       - name: Collect bounded market indicators
         if: steps.operation.outputs.collect == 'true' && steps.operation.outputs.mode != 'morning'
         timeout-minutes: 1
@@ -361,7 +388,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ steps.operation.outputs.mode }}" = morning ]; then
-            python scripts/run_postclose_prices.py --morning | tee "$RUNNER_TEMP/prices.json"
+            python scripts/run_postclose_prices.py --morning --reuse-market-closes | tee "$RUNNER_TEMP/prices.json"
           elif [ "${{ steps.operation.outputs.frozen_forecast }}" = true ]; then
             python scripts/run_postclose_prices.py | tee "$RUNNER_TEMP/prices.json"
           else

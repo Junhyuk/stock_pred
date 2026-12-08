@@ -18,6 +18,20 @@ MORNING_C_FILE = 'model_c_forecast.json'
 MORNING_A_FILE = 'reliable_index_forecast.json'
 MORNING_A_RECEIPT_FILE = 'reliable_publication.json'
 MORNING_PAYLOADS = frozenset({MORNING_B_FILE, MORNING_C_FILE, MORNING_A_FILE, MORNING_A_RECEIPT_FILE})
+CLOSE_FILES = ('market_closes.json', 'market_closes_publication.json')
+
+
+def verified_market_closes(raw, receipt):
+    data = json.loads(raw)
+    if (not isinstance(data, dict) or not isinstance(receipt, dict)
+            or data.get('schema_version') != 'market_closes_v1' or not isinstance(data.get('markets'), dict)
+            or receipt.get('schema_version') != 'market_closes_publication_v1'
+            or not data.get('run_id') or receipt.get('run_id') != data['run_id']
+            or not receipt.get('publication_checked_at')
+            or not isinstance(receipt.get('payload_checksums'), dict)
+            or receipt['payload_checksums'].get(CLOSE_FILES[0]) != hashlib.sha256(raw).hexdigest()):
+        raise ValueError('market close publication verification mismatch')
+    return data
 
 
 def collectors_complete(outcomes):

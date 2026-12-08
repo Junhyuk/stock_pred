@@ -5,9 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from roboquant.research_publication import CLOSE_FILES, KR_MARKETS, verified_market_closes
 
 DATA = Path("docs/data")
 PRICES = "overseas-market-prices.json"
@@ -78,14 +82,25 @@ def source_checks(directory, now):
 
 def review(phase):
     paths = [str(DATA / name) for name in MARKET_FILES]
+    close_paths = [str(DATA / name) for name in CLOSE_FILES]
     if phase == "forecast":
         # The checkout is pinned to the early commit. Only the derived catalog
         # may change here when fresh forecast links or secondary context appear.
-        subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", *paths[:-1]], check=True)
+        subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", *paths[:-1], *close_paths], check=True)
     for name, path in zip(MARKET_FILES, paths, strict=True):
         original = subprocess.check_output(["git", "show", f"HEAD:{path}"])
         verify(name, json.loads(original), json.loads(Path(path).read_bytes()))
+    old_raw, old_receipt = (subprocess.check_output(["git", "show", f"HEAD:{path}"]) for path in close_paths)
+    old = verified_market_closes(old_raw, json.loads(old_receipt))
+    new = verified_market_closes(Path(close_paths[0]).read_bytes(), json.loads(Path(close_paths[1]).read_bytes()))
+    verify(CLOSE_FILES[0], old, new)
+    for market in KR_MARKETS:
+        before = old["markets"].get(market, {})
+        after = new["markets"].get(market, {})
+        if (after.get("session_date") or "") < (before.get("session_date") or ""):
+            raise ValueError(f"{market} closing date would regress")
     if phase == "market":
+        paths.extend(close_paths)
         subprocess.run(["git", "add", "--", *paths], check=True)
         staged = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z"])
         if set(staged.decode().split("\0")) - {"", *paths}:

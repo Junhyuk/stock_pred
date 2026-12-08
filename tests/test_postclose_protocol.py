@@ -222,6 +222,27 @@ def test_postclose_prices_preserve_public_close_receipt_on_history_429(tmp_path,
     assert (tmp_path / 'public/market_closes_publication.json').is_file()
 
 
+def test_morning_prices_reuse_verified_early_closes_without_recollecting(tmp_path, monkeypatch):
+    from pathlib import Path
+    from roboquant.index_forecast.market_closes import write_market_closes
+
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / 'scripts'))
+    import run_postclose_prices as runner
+
+    output = tmp_path / 'market_closes.json'
+    receipt = output.with_name('market_closes_publication.json')
+    write_market_closes({'schema_version': 'market_closes_v1', 'run_id': 'early', 'markets': {}},
+                        output, published_at='2026-12-08T02:00:00Z')
+    before = output.read_bytes(), receipt.read_bytes()
+    monkeypatch.setattr(runner, 'collect_market_closes', lambda *a, **kw: pytest.fail('duplicate close collection'))
+    monkeypatch.setattr(runner, 'refresh_premarket_prices', lambda **kw: kw)
+    assert runner.run(public_dir=tmp_path, morning=True, reuse_market_closes=True)['include_morning_etfs']
+    assert (output.read_bytes(), receipt.read_bytes()) == before
+    output.write_bytes(b'{}')
+    with pytest.raises(ValueError, match='market close publication'):
+        runner.run(public_dir=tmp_path, morning=True, reuse_market_closes=True)
+
+
 def test_partial_retry_keeps_prior_card_original_issuance_and_identity(tmp_path):
     from roboquant.index_forecast.postclose import carry_verified_markets
     from roboquant.index_forecast.reliable_pipeline import _resolved_run
