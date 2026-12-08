@@ -605,3 +605,30 @@ def test_final_audit_does_not_equate_workflow_success_with_forecast(receipt, act
 
 def test_final_audit_distinguishes_missing_primary_and_failed_recovery():
     assert recovery.audit_reason(DAY, {}, 'run', {}, [], failed_recovery=True) == 'runner_failed'
+
+
+def test_native_audit_reports_missing_forecast_after_the_cutoff(monkeypatch, capsys, actions_files, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    STATUS.parent.mkdir(parents=True)
+    STATUS.write_text('{}')
+    checked = datetime.fromisoformat(f'{DAY}T09:07:01+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = checked
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py', '--audit', '--pages-url', 'https://example.com'])
+    monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'schedule')
+    monkeypatch.setenv('GITHUB_RUN_ID', '42')
+    monkeypatch.setenv('RECOVERY_SCHEDULE', '7 0 * * *')
+    monkeypatch.setenv('RECOVERY_DATE', '')
+    monkeypatch.setenv('RECOVERY_SLOT', '')
+    monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    monkeypatch.setattr(recovery, 'verified_public_morning', lambda *_: {})
+    api, _ = actions_fixture(created_at=checked.isoformat())
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **kwargs: api(url.split(f'{REPO}/', 1)[1]))
+
+    with pytest.raises(SystemExit) as result:
+        recovery.main()
+    assert result.value.code == 1
+    assert 'primary_schedule_missing' in capsys.readouterr().out
+    assert 'primary_schedule_missing' in actions_files[0].read_text()

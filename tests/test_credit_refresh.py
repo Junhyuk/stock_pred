@@ -42,7 +42,7 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
         return yaml.load((workflows / name).read_bytes(), Loader=yaml.BaseLoader)
 
     credit, morning = read("margin-credit.yml"), read("premarket-research-forecast.yml")
-    extra_crons = {"38 22 * * *", "7 23 * * *"}
+    extra_crons = {"38 22 * * *", "7 23 * * *", "7 0 * * *"}
     assert {s["cron"] for s in credit["on"]["schedule"]} == set(SLOTS) | extra_crons
     assert credit["concurrency"]["group"] in morning["concurrency"]["group"]
     assert credit["concurrency"]["queue"] == morning["concurrency"]["queue"] == "max"
@@ -107,5 +107,9 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     audit = jobs["audit_morning"]
     assert audit["needs"] == ["check_recovery", "recover_morning"]
     assert "inputs.recovery_slot == '09:07'" in audit["if"]
+    assert {"cron": "7 0 * * *"} in credit["on"]["schedule"]
+    assert "github.event.schedule == '7 0 * * *'" in audit["if"]
+    assert "7 0 * * *" not in check["if"]
+    assert audit["steps"][-1]["env"]["RECOVERY_SCHEDULE"] == "${{ github.event.schedule }}"
     assert audit["steps"][-1]["run"].endswith("morning_recovery.py --audit")
     assert morning["jobs"]["deploy"]["with"]["require_morning_complete"] == "${{ inputs.recovery == true }}"

@@ -27,6 +27,7 @@ MORNING_DEADLINE = clock_time(9)
 BACKUP_SLOTS = {'38 22 * * *': '07:38', '45 22 * * *': '07:45', '7 23 * * *': '08:07'}
 STANDARD_BACKUP_SLOT = '07:45'
 AUDIT_SLOT = '09:07'
+AUDIT_SCHEDULE = '7 0 * * *'
 EXTERNAL_SLOTS = {'07:36', '07:57', '08:17', AUDIT_SLOT}
 SUPPLEMENTAL_COLLECTION_DEADLINE = clock_time(8, 35)
 MAX_RECOVERY_ATTEMPTS = 2
@@ -385,9 +386,14 @@ def main():
     attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '1')
     day = now.astimezone(KST).date().isoformat()
     if args.audit:
-        if not valid_external_request(external_date, external_slot, day) or slot != AUDIT_SLOT \
-                or now.astimezone(KST).time() < clock_time.fromisoformat(AUDIT_SLOT):
-            raise SystemExit('Invalid or stale external recovery audit')
+        scheduled_audit = (
+            not external and os.environ.get('GITHUB_EVENT_NAME') == 'schedule'
+            and schedule == AUDIT_SCHEDULE and run_id
+            and local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() == day
+        )
+        external_audit = valid_external_request(external_date, external_slot, day) and slot == AUDIT_SLOT
+        if not (scheduled_audit or external_audit) or now.astimezone(KST).time() < clock_time.fromisoformat(AUDIT_SLOT):
+            raise SystemExit('Invalid or stale morning recovery audit')
         receipt = public_morning(day)
         operational = json.loads(Path(STATUS).read_text())
         scheduled_runs = list(daily_runs(api, 'premarket-research-forecast.yml', now, event='schedule'))

@@ -2,10 +2,11 @@ name: Official margin credit
 
 on:
   schedule:
-    # Daily 07:38, 07:45, 08:07 KST recovery and XKRX trading-day 18:30 credit.
+    # KST: 07:38, 07:45, 08:07 recovery, 09:07 audit, and 18:30 trading-day credit.
     - cron: "38 22 * * *"
     - cron: "45 22 * * *"
     - cron: "7 23 * * *"
+    - cron: "7 0 * * *"
     - cron: "30 9 * * 1-5"
   workflow_dispatch:
     inputs:
@@ -83,8 +84,9 @@ jobs:
   audit_morning:
     needs: [check_recovery, recover_morning]
     if: >-
-      !cancelled() && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'
-      && !inputs.check_morning_recovery && inputs.recovery_slot == '09:07'
+      !cancelled() && github.ref == 'refs/heads/master' && !inputs.check_morning_recovery
+      && ((github.event_name == 'workflow_dispatch' && inputs.recovery_slot == '09:07')
+        || (github.event_name == 'schedule' && github.event.schedule == '7 0 * * *'))
       && needs.check_recovery.outputs.reason != 'invalid_or_stale_external_request'
       && needs.check_recovery.outputs.reason != 'before_0907_kst'
     runs-on: ubuntu-latest
@@ -102,6 +104,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RECOVERY_DATE: ${{ inputs.recovery_date }}
           RECOVERY_SLOT: ${{ inputs.recovery_slot }}
+          RECOVERY_SCHEDULE: ${{ github.event.schedule }}
           RECOVERY_ACTION: ${{ needs.check_recovery.outputs.action }}
           RECOVERY_REASON: ${{ needs.check_recovery.outputs.reason }}
           MARKET_RECOVERY_RESULT: ${{ needs.recover_morning.result }}
