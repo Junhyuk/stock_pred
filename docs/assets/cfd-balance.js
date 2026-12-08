@@ -2,14 +2,19 @@
   'use strict';
   const status = document.getElementById('cfd-status');
   const charts = document.getElementById('cfd-charts');
+  const disclosedCharts = document.getElementById('cfd-disclosed-balance');
   if (!status || !charts) return;
   const labels = { KOSPI: '코스피', KOSDAQ: '코스닥', with_margin: '증거금 포함', without_margin: '증거금 차감' };
   const colors = { KOSPI: '#2156a6', KOSDAQ: '#087e70', with_margin: '#2156a6', without_margin: '#8250a7', buy: '#9f352d', sell: '#2156a6' };
   const scopes = {
-    all: { label: '전체 보고 시장 (해외 포함)', fields: ['buy_krw', 'sell_krw', 'total_krw'] },
+    all: { label: '전체 보고 시장(해외 포함)', fields: ['buy_krw', 'sell_krw', 'total_krw'] },
     KOSPI: { label: '코스피', fields: ['kospi_buy_krw', 'kospi_sell_krw', 'kospi_krw'] },
     KOSDAQ: { label: '코스닥', fields: ['kosdaq_buy_krw', 'kosdaq_sell_krw', 'kosdaq_krw'] },
   };
+  const reportScopes = Object.values(scopes);
+  const reportFields = reportScopes.flatMap(scope => scope.fields);
+  const directions = ['매수', '매도'];
+  const sideColors = ['buy', 'sell'];
   const states = {
     source_current: '공시 확인',
     source_delayed: '이전 공시 표시',
@@ -133,26 +138,33 @@
   }
 
   function card(key, list, field, state) {
+    const title = field === 'value_krw' ? `${labels[key]} 국내 공시 종목 CFD 잔고`
+      : `전체 보고 시장(해외 포함) CFD 매수·매도 합계 · ${labels[key]}`;
+    const article = element('article', null, 'cfd-chart-card');
+    article.append(element('h4', title));
     if (!Array.isArray(list) || !list.length || !list.every((row, i) =>
-      datePattern.test(row?.date) && Number.isSafeInteger(row[field]) && row[field] >= 0 &&
-      (i === 0 || list[i - 1].date < row.date))) return null;
+      validDate(row?.date) && Number.isSafeInteger(row[field]) && row[field] >= 0 &&
+      (i === 0 || list[i - 1].date < row.date))) {
+      article.append(element('p', '자료 없음', 'cfd-caption'));
+      return { article, hasData: false };
+    }
     const points = list.slice(-90).map(row => ({ date: row.date, value: row[field] }));
     const latest = points.at(-1);
-    const article = element('article', null, 'cfd-chart-card');
-    article.append(element('h4', labels[key]), element('p', `${trillions(latest.value)}조 원`, 'cfd-value'),
+    article.append(element('p', `${trillions(latest.value)}조 원`, 'cfd-value'),
       element('p', `기준일 ${latest.date}${state === 'stale' ? ' · 지난 자료' : state === 'ready' ? '' : ' · 갱신 상태 확인 불가'} · 최근 ${points.length}개 관측`, 'cfd-caption'),
-      drawChart(points, key, `${labels[key]} 잔고 추이, 단위 조 원`),
+      element('p', '차트 단위 조 원', 'cfd-caption'),
+      drawChart(points, key, `${title} 추이, 단위 조 원`),
       detailTable('날짜별 잔고', ['기준일', '잔고 (조 원)'],
         points.slice().reverse().map(point => [point.date, trillions(point.value)])));
-    return article;
+    return { article, hasData: true };
   }
 
-  function group(title, contents, keys, field, state) {
-    const cards = keys.map((key) => card(key, contents?.[key], field, state)).filter(Boolean);
-    if (!cards.length) return false;
+  function group(title, contents, keys, field, state, target = charts) {
+    const cards = keys.map(key => card(key, contents?.[key], field, state));
+    if (!cards.some(item => item.hasData)) return false;
     const grid = element('div', null, 'cfd-chart-grid');
-    grid.append(...cards);
-    charts.append(element('h3', title), grid);
+    grid.append(...cards.map(item => item.article));
+    target.append(element('h3', title), grid);
     return true;
   }
 
@@ -178,16 +190,17 @@
 
   function validPoints(rows, scope) {
     if (!Array.isArray(rows) || rows.length > 2000) return [];
-    const [buy, sell, total] = scope.fields;
     const result = [];
     for (const row of rows) {
-      if (!validDate(row?.date) || !scope.fields.every(field => Number.isSafeInteger(row[field]) && row[field] >= 0)
-          || !Number.isSafeInteger(row[buy] + row[sell]) || row[buy] + row[sell] !== row[total]) continue;
-      const fields = Object.values(scopes).flatMap(item => item.fields);
-      if (!fields.every(field => Number.isSafeInteger(row[field]) && row[field] >= 0)
-          || Object.values(scopes).some(item => row[item.fields[0]] + row[item.fields[1]] !== row[item.fields[2]])
-          || row.kospi_buy_krw + row.kosdaq_buy_krw > row.buy_krw
-          || row.kospi_sell_krw + row.kosdaq_sell_krw > row.sell_krw) continue;
+      if (!validDate(row?.date) || scope.fields.slice(0, 2).every(field => row[field] == null)) continue;
+      if (reportFields.some(field => row[field] != null && (!Number.isSafeInteger(row[field]) || row[field] < 0))) continue;
+      if (reportScopes.some(({ fields: [buy, sell, total] }) => {
+        if (row[total] == null) return false;
+        const known = (row[buy] ?? 0) + (row[sell] ?? 0);
+        return row[buy] != null && row[sell] != null ? known !== row[total] : known > row[total];
+      })) continue;
+      if (sideColors.some(side => row[`${side}_krw`] != null &&
+        (row[`kospi_${side}_krw`] ?? 0) + (row[`kosdaq_${side}_krw`] ?? 0) > row[`${side}_krw`])) continue;
       if (result.length && result.at(-1).date >= row.date) return [];
       result.push(row);
     }
@@ -196,25 +209,32 @@
 
   function balanceCard(definition, points, scope, info) {
     const article = element('article', null, 'cfd-chart-card');
-    const latest = points.at(-1);
+    const [buy, sell, total] = scope.fields;
     const state = info?.frees_is_series_status?.[definition] || info?.frees_is_status;
     const freshness = state === 'stale' ? ' · 지난 자료' : state === 'ready' ? '' : ' · 갱신 상태 확인 불가';
-    article.append(element('h4', labels[definition]),
-      element('p', `기준일 ${latest.date}${freshness} · ${points[0].date} ~ ${latest.date} · ${points.length}개 관측`, 'cfd-caption'));
-    for (const [field, label, color] of [[scope.fields[0], '매수', 'buy'], [scope.fields[1], '매도', 'sell']]) {
+    article.append(element('h4', `${scope.label} · ${labels[definition]}`));
+    const latest = points.at(-1);
+    if (latest?.[total] != null) article.append(element('p', `매수·매도 합계 ${balanceSummary(latest[total])} · 기준일 ${latest.date}`, 'cfd-caption'));
+    for (const [index, field] of [buy, sell].entries()) {
       const figure = element('figure', null, 'cfd-side-figure');
-      figure.append(element('figcaption', `${label} ${balanceSummary(latest[field])}`, 'cfd-value'),
-        drawChart(points.map(row => ({ date: row.date, value: row[field] })), color,
-          `${scope.label} ${labels[definition]} ${label} 명목잔고, 단위 억 원`, false, true));
+      const title = `${scope.label} CFD ${directions[index]} 명목잔고 · ${labels[definition]}`;
+      figure.append(element('figcaption', title, 'cfd-series-title'));
+      const observations = points.filter(row => row[field] != null);
+      const last = observations.at(-1);
+      if (last) {
+        figure.append(element('p', balanceSummary(last[field]), 'cfd-value'),
+          element('p', `기준일 ${last.date}${freshness} · ${observations.length}개 관측 · 차트 단위 억 원`, 'cfd-caption'),
+          drawChart(observations.map(row => ({ date: row.date, value: row[field] })), sideColors[index], `${title}, 단위 억 원`, false, true));
+      } else figure.append(element('p', '자료 없음', 'cfd-caption'));
       article.append(figure);
     }
-    article.append(detailTable('날짜별 잔고', ['기준일', '매수', '매도'],
-      points.slice().reverse().map(row => [row.date, amount(row[scope.fields[0]]), amount(row[scope.fields[1]])])));
+    if (points.length) article.append(detailTable('날짜별 명목잔고', ['기준일', '매수', '매도', '매수·매도 합계'],
+      points.slice().reverse().map(row => [row.date, ...scope.fields.map(field => row[field] == null ? '—' : amount(row[field]))])));
     return article;
   }
 
   function balances(series, info) {
-    if (!['with_margin', 'without_margin'].some(key => validPoints(series?.[key], scopes.all).length)) return null;
+    if (!['with_margin', 'without_margin'].some(key => reportScopes.some(scope => validPoints(series?.[key], scope).length))) return null;
     const grid = element('div', null, 'cfd-chart-grid');
     const picker = element('label', '시장 ', 'cfd-scope');
     const input = element('select');
@@ -225,11 +245,7 @@
     }
     function update() {
       const scope = scopes[input.value] || scopes.all;
-      const cards = ['with_margin', 'without_margin'].map(key => {
-        const points = validPoints(series?.[key], scope);
-        return points.length ? balanceCard(key, points, scope, info) : null;
-      }).filter(Boolean);
-      grid.replaceChildren(...(cards.length ? cards : [element('p', '확인된 매수·매도 잔고가 없습니다.')]));
+      grid.replaceChildren(...['with_margin', 'without_margin'].map(key => balanceCard(key, validPoints(series?.[key], scope), scope, info)));
     }
     input.addEventListener('change', update);
     picker.append(input);
@@ -239,40 +255,50 @@
     return input;
   }
 
-  function sideCard(definition, window, scope) {
-    const [buyField, sellField, totalField] = scope.fields;
-    if (validPoints(window, scope).length !== window.length) return null;
-    const first = window[0];
-    const last = window.at(-1);
+  function sideCard(definition, rows, scope) {
+    const points = validPoints(rows, scope);
+    const fields = scope.fields.slice(0, 2);
+    const windows = fields.map(field => twoYearWindow(points.filter(row => row[field] != null)));
+    if (!windows.some(Boolean)) return null;
     const article = element('article', null, 'cfd-chart-card');
-    article.append(element('h4', labels[definition]),
-      element('p', `${first.date} ~ ${last.date} · ${window.length}개 관측`, 'cfd-caption'));
-    for (const [field, label, color] of [[buyField, '매수', 'buy'], [sellField, '매도', 'sell']]) {
+    article.append(element('h4', `${scope.label} · ${labels[definition]}`));
+    const changes = new Map();
+    for (const [i, field] of fields.entries()) {
       const figure = element('figure', null, 'cfd-side-figure');
-      figure.append(element('figcaption', `${label} ${changeText(last[field] - first[field])}억 원`, 'cfd-value'),
-        drawChart(window.map(row => ({ date: row.date, value: row[field] - first[field] })),
-          color, `${scope.label} ${labels[definition]} ${label} 잔고 누적 변화, 단위 억 원`, true));
+      const title = `${scope.label} CFD ${directions[i]} 잔고 증감 · ${labels[definition]}`;
+      figure.append(element('figcaption', title, 'cfd-series-title'));
+      const window = windows[i];
+      if (window) {
+        const first = window[0];
+        const last = window.at(-1);
+        const line = window.map(row => ({ date: row.date, value: row[field] - first[field] }));
+        for (const { date, value } of line) {
+          if (!changes.has(date)) changes.set(date, ['—', '—']);
+          changes.get(date)[i] = changeText(value);
+        }
+        figure.append(element('p', `${changeText(last[field] - first[field])}억 원`, 'cfd-value'),
+          element('p', `비교 시작일 ${first.date} ~ ${last.date} · ${window.length}개 관측 · 차트 단위 억 원`, 'cfd-caption'),
+          drawChart(line, sideColors[i], `${title}, ${first.date} 대비, 단위 억 원`, true));
+      } else figure.append(element('p', '2년 이력 자료 없음', 'cfd-caption'));
       article.append(figure);
     }
-    article.append(detailTable('날짜별 누적 변화', ['기준일', '매수 (억 원)', '매도 (억 원)'],
-      window.slice().reverse().map(row => [row.date,
-        changeText(row[buyField] - first[buyField]), changeText(row[sellField] - first[sellField])])));
+    article.append(detailTable('기간 시작일 대비 증감', ['기준일', '매수 (억 원)', '매도 (억 원)'],
+      [...changes.keys()].sort().reverse().map(date => [date, ...changes.get(date)])));
     return article;
   }
 
   function cumulativeGroup(series, input) {
-    const windows = ['with_margin', 'without_margin']
-      .map(key => [key, twoYearWindow(series?.[key])]).filter(([, window]) => window);
-    const cardsFor = (scope) => windows.map(([key, window]) => sideCard(key, window, scope)).filter(Boolean);
+    const cardsFor = scope => ['with_margin', 'without_margin'].map(key => sideCard(key, series?.[key], scope)).filter(Boolean);
     const initial = cardsFor(scopes.all);
-    if (!initial.length) return;
     const grid = element('div', null, 'cfd-chart-grid');
+    const empty = () => element('p', '이 시장의 2년 잔고 이력이 아직 없습니다.');
+    if (!initial.length) grid.append(empty());
     input.addEventListener('change', () => {
       const cards = cardsFor(scopes[input.value] || scopes.all);
-      grid.replaceChildren(...(cards.length ? cards : [element('p', '이 시장의 2년 잔고 이력이 아직 없습니다.')]));
+      grid.replaceChildren(...(cards.length ? cards : [empty()]));
     });
     grid.append(...initial);
-    charts.append(element('h3', '2년 매수·매도 명목잔고 누적 변화'),
+    charts.append(element('h3', initial.length ? '2년 매수·매도 명목잔고 누적 변화' : '2년 잔고 증감'),
       element('p', '시작일과 비교한 잔고 증감입니다. 매수·매도 차트의 세로축 범위는 다릅니다.', 'cfd-caption'), grid);
   }
 
@@ -310,11 +336,13 @@
           ['with_margin', 'without_margin'], 'total_krw', info?.frees_is_status) || displayed;
       }
     }
-    if (domestic.value?.schema_version === 'cfd_market_history_v1') {
-      displayed = group('국내 공시 종목 잔고 합계 · 매수·매도 구분 없음', domestic.value.markets,
-        ['KOSPI', 'KOSDAQ'], 'value_krw', info?.data_status) || displayed;
-    }
+    const domesticReady = domestic.value?.schema_version === 'cfd_market_history_v1' &&
+      group('국내 공시 종목 CFD 잔고 · 매수·매도 미구분', domestic.value.markets,
+        ['KOSPI', 'KOSDAQ'], 'value_krw', info?.data_status, disclosedCharts || charts);
     if (!displayed) charts.append(element('p', '확인된 잔고 자료가 없습니다.', 'cfd-caption'));
+    if (!domesticReady && disclosedCharts && disclosedCharts !== charts) {
+      disclosedCharts.append(element('h3', '국내 공시 종목 CFD 잔고'), element('p', '자료 없음', 'cfd-caption'));
+    }
   }
   start();
 })();

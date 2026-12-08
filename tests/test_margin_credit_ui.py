@@ -91,3 +91,22 @@ def test_legacy_reviewed_market_source_url_still_renders():
     data = fixture()
     data['source_url'] = 'https://freesis.kofia.or.kr/stat/FreeSIS.do?parentDivId=MSIS10000000000000&serviceId=STATSCU0100000140'
     assert '20.324' in render(data)['margin-credit-content']['innerHTML']
+
+
+def test_newer_official_settlement_rows_are_rendered_without_losing_legacy_market():
+    data = fixture()
+    receipt = '2026-11-23T00:24:50+00:00'
+    data['official_snapshot_received_at'] = receipt
+    data['official_markets'] = {'KOSPI': [
+        {'date': day, 'balance_krw': balance, 'received_at': receipt,
+         'source': 'fsc_kofia_margin_credit', 'source_url': 'https://www.data.go.kr/data/15094809/openapi.do'}
+        for day, balance in [('2026-11-19', 18735000000000), ('2026-11-20', 18717000000000)]
+    ]}
+    nodes = render(data)
+    content = nodes['margin-credit-content']['innerHTML']
+    assert '결제일 2026-11-20' in content
+    assert '18.717' in content and '<td>2026-11-19</td>' in content
+    assert '<td>2026-11-17</td>' in content and '5.943' in content
+    assert '2026-11-23 09:24' in nodes['margin-credit-status']['textContent']
+    data['official_markets']['KOSPI'][-1]['source_url'] = 'https://example.com/unverified'
+    assert '20.324' in render(data)['margin-credit-content']['innerHTML']

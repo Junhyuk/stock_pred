@@ -125,11 +125,16 @@ def rolled_off_observations(current, previous):
     for series in current:
         sid = series["id"]
         old = old_by_id.get(sid)
-        if not old or any(old.get(k) != series.get(k) for k in ("unit", "date_basis")):
+        if not old or old.get("unit") != series.get("unit"):
             continue
         credit_sources = {"금융투자협회", "금융투자협회 FreeSIS", "kofia_freesis_margin_credit", "fsc_kofia_margin_credit"}
         same_credit_definition = (sid in {"margin_credit_total", "margin_kospi", "margin_kosdaq"}
                                   and {old.get("source"), series.get("source")} <= credit_sources)
+        corrected_credit_basis = (same_credit_definition and sid in {"margin_kospi", "margin_kosdaq"}
+                                  and old.get("date_basis") == "observation_date"
+                                  and series.get("date_basis") == "settlement_date")
+        if old.get("date_basis") != series.get("date_basis") and not corrected_credit_basis:
+            continue
         if old.get("source") != series.get("source") and not same_credit_definition:
             continue
         dates = [day for day, _ in series["points"]] + series["missing_dates"]
@@ -260,7 +265,7 @@ def build_catalog(directory, now=None):
             state = "ready" if credit_check["status"] == "success" else "stale"
         add(
             key,
-            s.get("label", key),
+            "국내 합계 신용융자 잔고" if key == "margin_credit_total" else s.get("label", key),
             category(key, s),
             s.get("unit"),
             total.get("source", s.get("source")),
@@ -347,7 +352,7 @@ def build_catalog(directory, now=None):
             margin.get("unit"),
             last.get("source", margin.get("source")),
             last.get("source_url", margin.get("source_url")),
-            "observation_date",
+            "settlement_date",
             [(p.get("date"), p.get("balance_krw")) for p in rows],
             updated_at=last.get("received_at") or margin.get("snapshot_received_at"),
             status=("ready" if split_check.get("status") == "success" and split_check.get("coverage") == "full"
@@ -366,14 +371,14 @@ def build_catalog(directory, now=None):
     for market, rows in disclosed.get("markets", {}).items():
         add(
             f"cfd_disclosed_{market.lower()}",
-            f"{market} CFD 공시 종목 잔고",
+            f"{market} 국내 공시 종목 CFD 잔고",
             "신용·CFD",
             disclosed.get("unit"),
             disclosed_source,
             disclosed_url,
             "observation_date",
             [(p.get("date"), p.get("value_krw")) for p in rows],
-            note="공시된 국내 종목 합계이며 전체 CFD 잔고가 아닙니다.",
+            note="국내 공시 종목 잔고 합계입니다. 매수·매도는 구분하지 않습니다.",
             status=cfd_status.get("data_status", "unknown"),
             release_dates={
                 p["date"]: p["posted_date"] for p in rows if p.get("date") and p.get("posted_date")
@@ -385,30 +390,31 @@ def build_catalog(directory, now=None):
 
     cfd = read(directory, "cfd_frees_is_history.json")
     fields = [
-        ("total", "전체"),
-        ("buy", "매수"),
-        ("sell", "매도"),
-        ("kospi", "KOSPI"),
-        ("kospi_buy", "KOSPI 매수"),
-        ("kospi_sell", "KOSPI 매도"),
-        ("kosdaq", "KOSDAQ"),
-        ("kosdaq_buy", "KOSDAQ 매수"),
-        ("kosdaq_sell", "KOSDAQ 매도"),
+        ("total", "전체 보고 시장(해외 포함)", "매수·매도 합계"),
+        ("buy", "전체 보고 시장(해외 포함)", "매수"),
+        ("sell", "전체 보고 시장(해외 포함)", "매도"),
+        ("kospi", "코스피", "매수·매도 합계"),
+        ("kospi_buy", "코스피", "매수"),
+        ("kospi_sell", "코스피", "매도"),
+        ("kosdaq", "코스닥", "매수·매도 합계"),
+        ("kosdaq_buy", "코스닥", "매수"),
+        ("kosdaq_sell", "코스닥", "매도"),
     ]
     for kind, rows in cfd.get("series", {}).items():
         if kind not in ("with_margin", "without_margin"):
             continue
-        for field, label in fields:
+        basis = "증거금 포함" if kind == "with_margin" else "증거금 차감"
+        for field, market, side in fields:
             add(
                 f"cfd_{kind}_{field}",
-                f"CFD {'증거금 포함' if kind == 'with_margin' else '증거금 제외'} {label}",
+                f"{market} CFD {side} 명목잔고 · {basis}",
                 "신용·CFD",
                 cfd.get("unit"),
                 cfd.get("source"),
                 cfd_status.get("sources", {}).get("total_" + kind),
                 "observation_date",
                 [(p.get("date"), p.get(field + "_krw")) for p in rows],
-                note="전체 보고 잔고로 해외분을 포함합니다.",
+                note=f"{market} 범위의 {basis} 잔고입니다.",
                 status=cfd_status.get("frees_is_series_status", {}).get(kind, "unknown"),
                 updated_at=cfd.get("series_received_at", {}).get(kind),
             )

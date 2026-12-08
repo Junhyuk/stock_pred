@@ -29,7 +29,7 @@
     ewy: 'EWY', koru: 'KORU', usdkrw: '원/달러', dxy: '달러 인덱스', vix: 'VIX',
     ...Object.fromEntries(treasuryCountries.flatMap(([country, name]) =>
       treasuryMaturities.map(years => [country + '_' + years + 'y', name + ' 국채 ' + years + '년']))),
-    [creditKey]: '전체 신용융자 잔고',
+    [creditKey]: '국내 합계 신용융자 잔고',
     wti: 'WTI', brent: '브렌트유', gold: '금', copper: '구리', btc: '비트코인 (BTC)', eth: '이더리움 (ETH)',
     es_futures: 'S&P 500 선물', nq_futures: '나스닥 100 선물', kospi200_basis: '코스피 200 선물 베이시스',
     kr_inflation: '한국 소비자물가', us_inflation: '미국 소비자물가',
@@ -78,7 +78,7 @@
         chart(country + '-rates', name + ' 국채 1·3·5·10년', keys), ...keys.map(level),
       ]);
     }),
-    group('margin-credit', '전체 신용융자', [level(creditKey)]),
+    group('margin-credit', '신용융자 잔고', [level(creditKey)]),
     group('cross-snapshot', '환율·원유·가상자산', ['usdkrw', 'dxy', 'wti', 'brent', 'btc', 'eth'].map(level)),
     group('oil', '국제 원유', [
       chart('oil-comparison', 'WTI·브렌트유 비교', ['wti', 'brent']), ...['wti', 'brent'].map(level),

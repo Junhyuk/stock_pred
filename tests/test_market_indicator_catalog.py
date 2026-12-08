@@ -249,11 +249,29 @@ def test_real_public_catalog_is_finite_unique_and_has_market_coverage():
         disclosed = series[f"cfd_disclosed_{market}"]
         assert disclosed["source"] == "금융투자협회 종목별 CFD 잔고동향"
         assert disclosed["source_url"] == "https://www.kofia.or.kr/brd/m_198/list.do"
+        assert series[f"margin_{market}"]["date_basis"] == "settlement_date"
+        assert "해외" not in series[f"cfd_with_margin_{market}_buy"]["note"]
+    assert "해외 포함" in series["cfd_with_margin_buy"]["label"]
+    assert "증거금 차감" in series["cfd_without_margin_total"]["label"]
+    assert "매수·매도 합계" in series["cfd_without_margin_total"]["label"]
     validate_output(payload)
     for item in series.values():
         assert item["points"] == sorted(item["points"])
         assert len({p[0] for p in item["points"]}) == len(item["points"])
         assert all(math.isfinite(p[1]) for p in item["points"])
+
+
+def test_settlement_label_correction_preserves_only_reviewed_market_credit_archive():
+    from scripts.export_market_indicator_catalog import rolled_off_observations
+
+    old = {"id": "margin_kospi", "source": "금융투자협회 FreeSIS", "unit": "KRW",
+           "date_basis": "observation_date", "points": [["2026-01-02", 100]], "missing_dates": []}
+    current = {**old, "source": "fsc_kofia_margin_credit", "date_basis": "settlement_date",
+               "points": [["2026-01-05", 120]]}
+    assert rolled_off_observations([current], {"series": [old]}) == {
+        "margin_kospi": {"points": [["2026-01-02", 100]]}
+    }
+    assert rolled_off_observations([current], {"series": [{**old, "source": "unknown"}]}) == {}
 
 
 def test_snapshot_backfill_keeps_only_same_source_and_unit(tmp_path):

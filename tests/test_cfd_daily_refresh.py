@@ -273,8 +273,9 @@ async function render(mode) {
     data_status: 'source_permission_unconfirmed',
     frees_is_status: mode === 'gated' ? 'source_permission_unconfirmed' : 'ready'};
   const legacy = points.map(({date, total_krw}) => ({date, total_krw}));
+  const partial = points.map(({sell_krw, ...row}) => row);
   const history = {schema_version: 'cfd_frees_is_history_v1',
-    series: {with_margin: mode === 'legacy' ? legacy : points, without_margin: legacy}};
+    series: {with_margin: mode === 'legacy' ? legacy : mode === 'partial' ? partial : points, without_margin: legacy}};
   vm.runInNewContext(JS, {
     document: {getElementById: id => id === 'cfd-status' ? status : charts, createElement: el},
     fetch: async path => {
@@ -296,6 +297,10 @@ async function render(mode) {
   assert.ok(select);
   select.value = 'KOSPI';
   select.change();
+  assert.match(actual.body(), /코스피 CFD 매수 명목잔고/);
+  assert.match(actual.body(), /매수·매도 합계/);
+  assert.match(actual.body(), /비교 시작일 2024-11-22/);
+  assert.match(actual.body(), /증거금 차감.*자료 없음/);
   assert.match(actual.body(), /-3\.00억 원/);
 
   const legacy = await render('legacy');
@@ -305,6 +310,11 @@ async function render(mode) {
   const gated = await render('gated');
   assert.ok(gated.calls.includes('data/cfd_frees_is_history.json'));
   assert.match(gated.body(), /2년 매수·매도 명목잔고 누적 변화/);
+
+  const partial = await render('partial');
+  assert.match(partial.body(), /CFD 매수 명목잔고.*16\.00억 원/);
+  assert.match(partial.body(), /CFD 매도 명목잔고.*자료 없음/);
+  assert.match(partial.body(), /비교 시작일 2024-11-22/);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run(["node", "-e", program, str(script)], check=True)

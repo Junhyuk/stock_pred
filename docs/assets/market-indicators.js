@@ -5,7 +5,7 @@
   const items = [
     ...['1Y', '3Y', '10Y'].map(tenor => [`KR_YIELD_${tenor}`, `한국 국고채 ${tenor.slice(0, -1)}년`, 'percent']),
     ...['1Y', '3Y', '10Y'].map(tenor => [`US_YIELD_${tenor}`, `미국 국채 ${tenor.slice(0, -1)}년`, 'percent']),
-    ['MARGIN_CREDIT_BALANCE', '전체 신용융자 잔고', 'KRW'],
+    ['MARGIN_CREDIT_BALANCE', '국내 합계 신용융자 잔고', 'KRW'],
   ];
   const kst = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit',
     day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
