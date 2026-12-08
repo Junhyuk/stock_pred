@@ -1,13 +1,13 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-08T00:26:04.945149+00:00",
+  "received_at": "2026-12-08T00:30:28.854084+00:00",
   "production_weight": 0.0,
   "series": [
     {
       "id": "kospi_foreignValue",
       "label": "KOSPI 외국인 순매수",
-      "value": -1314.0,
-      "display": "-1,314억",
+      "value": -1388.0,
+      "display": "-1,388억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -16,8 +16,8 @@
     {
       "id": "kospi_institutionalValue",
       "label": "KOSPI 기관 순매수",
-      "value": 1086.0,
-      "display": "+1,086억",
+      "value": 1045.0,
+      "display": "+1,045억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -26,8 +26,8 @@
     {
       "id": "kospi_personalValue",
       "label": "KOSPI 개인 순매수",
-      "value": -99.0,
-      "display": "-99억",
+      "value": -78.0,
+      "display": "-78억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -36,8 +36,8 @@
     {
       "id": "kosdaq_foreignValue",
       "label": "KOSDAQ 외국인 순매수",
-      "value": -809.0,
-      "display": "-809억",
+      "value": -833.0,
+      "display": "-833억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -46,8 +46,8 @@
     {
       "id": "kosdaq_institutionalValue",
       "label": "KOSDAQ 기관 순매수",
-      "value": -169.0,
-      "display": "-169억",
+      "value": -181.0,
+      "display": "-181억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -56,8 +56,8 @@
     {
       "id": "kosdaq_personalValue",
       "label": "KOSDAQ 개인 순매수",
-      "value": 968.0,
-      "display": "+968억",
+      "value": 1001.0,
+      "display": "+1,001억",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "naver_index_trend_unofficial",
@@ -66,9 +66,9 @@
     {
       "id": "kospi200_futures",
       "label": "KOSPI200 선물",
-      "value": 796.65,
-      "display": "796.65",
-      "change_pct": -1.26,
+      "value": 801.4,
+      "display": "801.40",
+      "change_pct": -0.67,
       "date": "2026-12-08",
       "source": "naver_index_unofficial",
       "unit": "index"
@@ -76,9 +76,9 @@
     {
       "id": "kospi200",
       "label": "KOSPI200",
-      "value": 801.86,
-      "display": "801.86",
-      "change_pct": -0.67,
+      "value": 806.1,
+      "display": "806.10",
+      "change_pct": -0.14,
       "date": "2026-12-08",
       "source": "naver_index_unofficial",
       "unit": "index"
@@ -86,8 +86,8 @@
     {
       "id": "kospi200_basis",
       "label": "KOSPI200 선물-현물",
-      "value": -5.21,
-      "display": "-5.21",
+      "value": -4.7,
+      "display": "-4.70",
       "change_pct": null,
       "date": "2026-12-08",
       "source": "derived_naver_unofficial",
@@ -96,9 +96,9 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1312.62,
-      "display": "1,312.62원",
-      "change_pct": 0.0091,
+      "value": 1312.88,
+      "display": "1,312.88원",
+      "change_pct": 0.029,
       "date": "2026-12-08",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 47161.44,
-      "display": "47,161.44달러",
-      "change_pct": 2.169,
+      "value": 47144.86,
+      "display": "47,144.86달러",
+      "change_pct": 2.133,
       "date": "2026-12-08",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1438.99,
-      "display": "1,438.99달러",
-      "change_pct": 0.6012,
+      "value": 1437.57,
+      "display": "1,437.57달러",
+      "change_pct": 0.502,
       "date": "2026-12-08",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -136,9 +136,9 @@
     {
       "id": "wti",
       "label": "WTI (서부 텍사스 원유)",
-      "value": 81.12,
-      "display": "81.12달러",
-      "change_pct": -0.576,
+      "value": 81.16,
+      "display": "81.16달러",
+      "change_pct": -0.527,
       "date": "2026-12-07",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -176,9 +176,9 @@
     {
       "id": "gold",
       "label": "금 선물",
-      "value": 3806.7,
-      "display": "3,806.70달러",
-      "change_pct": 0.579,
+      "value": 3808.8,
+      "display": "3,808.80달러",
+      "change_pct": 0.634,
       "date": "2026-12-07",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -186,9 +186,9 @@
     {
       "id": "copper",
       "label": "구리 선물",
-      "value": 5.5765,
+      "value": 5.5755,
       "display": "5.58달러",
-      "change_pct": 0.5409,
+      "change_pct": 0.5228,
       "date": "2026-12-07",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -196,9 +196,9 @@
     {
       "id": "nq_futures",
       "label": "나스닥 선물",
-      "value": 26501.5,
-      "display": "26,501.50",
-      "change_pct": 0.041,
+      "value": 26480.25,
+      "display": "26,480.25",
+      "change_pct": -0.04,
       "date": "2026-12-07",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -206,9 +206,9 @@
     {
       "id": "es_futures",
       "label": "S&P 선물",
-      "value": 7225.75,
-      "display": "7,225.75",
-      "change_pct": -0.076,
+      "value": 7223.75,
+      "display": "7,223.75",
+      "change_pct": -0.104,
       "date": "2026-12-07",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
