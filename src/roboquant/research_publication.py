@@ -11,6 +11,13 @@ KR_MARKETS = frozenset({'KOSPI', 'KOSDAQ'})
 US_MARKETS = frozenset({'US_SPX', 'US_NASDAQ'})
 PROTOCOL = 'after_close_daily_v1'
 MODEL_A_BASIS = 'calibrated_live_model_a_v1'
+MORNING_RECEIPT_FILE = 'stock-radar-morning-v1.json'
+MORNING_B_SNAPSHOT_FILE = 'stock-radar-morning-model-b-v1.json'
+MORNING_B_FILE = 'model_b_forecast.json'
+MORNING_C_FILE = 'model_c_forecast.json'
+MORNING_A_FILE = 'reliable_index_forecast.json'
+MORNING_A_RECEIPT_FILE = 'reliable_publication.json'
+MORNING_PAYLOADS = frozenset({MORNING_B_FILE, MORNING_C_FILE, MORNING_A_FILE, MORNING_A_RECEIPT_FILE})
 
 
 def collectors_complete(outcomes):

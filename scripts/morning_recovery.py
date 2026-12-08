@@ -17,8 +17,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from roboquant.index_forecast.morning_receipt import B_FILE, NAMES, RECEIPT_FILE, SNAPSHOT_FILE
 from roboquant.research_publication import (
+    MORNING_B_FILE, MORNING_B_SNAPSHOT_FILE, MORNING_PAYLOADS, MORNING_RECEIPT_FILE,
     collectors_complete, korean_model_a_records, morning_model_a_complete, source_checks_complete, verified_documents,
 )
 
@@ -140,16 +140,17 @@ def live_revision(pages_url):
 
 def verified_public_morning(day, repository, read):
     try:
-        receipt = json.loads(read(RECEIPT_FILE))
+        receipt = json.loads(read(MORNING_RECEIPT_FILE))
         if (receipt.get('schema_version') != 1 or receipt.get('complete') is not True
                 or receipt.get('kst_date') != day or local_clock(receipt['checked_at']).date().isoformat() != day
                 or not re.fullmatch(rf'https://github\.com/{re.escape(repository)}/actions/runs/[1-9][0-9]*',
                                     receipt['run_url'], re.IGNORECASE)):
             return {}
         checksums = receipt['payload_checksums']
-        if set(checksums) != NAMES or any(not re.fullmatch(r'[a-f0-9]{64}', h) for h in checksums.values()):
+        if (set(checksums) != MORNING_PAYLOADS
+                or any(not re.fullmatch(r'[a-f0-9]{64}', h) for h in checksums.values())):
             return {}
-        if checksums[B_FILE] == hashlib.sha256(read(SNAPSHOT_FILE)).hexdigest():
+        if checksums[MORNING_B_FILE] == hashlib.sha256(read(MORNING_B_SNAPSHOT_FILE)).hexdigest():
             return receipt
     except (ValueError, AttributeError, KeyError, TypeError):
         pass

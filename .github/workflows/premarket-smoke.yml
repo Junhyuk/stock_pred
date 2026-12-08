@@ -45,7 +45,9 @@ jobs:
             tests/test_unofficial_numerics.py
 
       - name: Cloudflare morning recovery contract
-        run: node --test ops/morning-recovery/worker.test.mjs
+        run: |
+          PYTHONPATH=src python3 -S scripts/morning_recovery.py --help
+          node --test ops/morning-recovery/worker.test.mjs
 
       - name: Forecast market UI browser smoke
         run: |

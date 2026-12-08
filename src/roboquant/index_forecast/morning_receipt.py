@@ -13,18 +13,20 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from roboquant.research_publication import (
+    MORNING_A_FILE,
+    MORNING_A_RECEIPT_FILE,
+    MORNING_B_FILE as B_FILE,
+    MORNING_B_SNAPSHOT_FILE as SNAPSHOT_FILE,
+    MORNING_C_FILE as C_FILE,
+    MORNING_PAYLOADS as NAMES,
+    MORNING_RECEIPT_FILE as RECEIPT_FILE,
     korean_model_a_records,
     morning_model_a_complete,
     verified_documents,
 )
 
-RECEIPT_FILE = 'stock-radar-morning-v1.json'
-SNAPSHOT_FILE = 'stock-radar-morning-model-b-v1.json'
-B_FILE = 'model_b_forecast.json'
-C_FILE = 'model_c_forecast.json'
-A_FILE = 'reliable_index_forecast.json'
-A_RECEIPT = 'reliable_publication.json'
-NAMES = {B_FILE, C_FILE, A_FILE, A_RECEIPT}
+A_FILE = MORNING_A_FILE
+A_RECEIPT = MORNING_A_RECEIPT_FILE
 KST = ZoneInfo('Asia/Seoul')
 RUN_URL = re.compile(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[1-9][0-9]*')
 EMPTY = dict(schema_version=1, kst_date=None, checked_at=None, run_url=None, complete=False, payload_checksums={})
