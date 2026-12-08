@@ -89,7 +89,9 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     assert check["steps"][0]["with"]["fetch-depth"] == "0"
     assert check["steps"][1]["run"].endswith("scripts/morning_recovery.py --backup-check")
     assert recover["uses"] == "./.github/workflows/premarket-research-forecast.yml"
-    assert recover["with"] == {"mode": "morning", "recovery": "true"}
+    assert recover["with"] == {"mode": "morning", "recovery": "true",
+                               "recovery_date": "${{ inputs.recovery_date || '' }}",
+                               "recovery_slot": "${{ inputs.recovery_slot || '' }}"}
     assert recover["needs"] == "check_recovery"
     assert "github.event_name == 'schedule'" in recover["if"] and "github.run_attempt == '1'" in recover["if"]
     assert all(f"outputs.action == '{action}'" in recover["if"] for action in ("run", "deploy"))
@@ -99,3 +101,11 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     assert jobs["credit"]["needs"] == "recover_morning" and "!cancelled()" in jobs["credit"]["if"]
     assert "!inputs.check_morning_recovery" in jobs["credit"]["if"]
     assert all(cron in jobs["credit"]["if"] for cron in SLOTS)
+    assert "inputs.recovery_date == '' && inputs.recovery_slot == ''" in jobs["credit"]["if"]
+    assert "&& !inputs.check_morning_recovery" in recover["if"]
+    assert check["steps"][1]["env"]["RECOVERY_DATE"] == "${{ inputs.recovery_date }}"
+    audit = jobs["audit_morning"]
+    assert audit["needs"] == ["check_recovery", "recover_morning"]
+    assert "inputs.recovery_slot == '09:07'" in audit["if"]
+    assert audit["steps"][-1]["run"].endswith("morning_recovery.py --audit")
+    assert morning["jobs"]["deploy"]["with"]["require_morning_complete"] == "${{ inputs.recovery == true }}"

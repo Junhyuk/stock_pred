@@ -44,6 +44,9 @@ jobs:
             tests/test_pages_artifact_wait.py \
             tests/test_unofficial_numerics.py
 
+      - name: Cloudflare morning recovery contract
+        run: node --test ops/morning-recovery/worker.test.mjs
+
       - name: Forecast market UI browser smoke
         run: |
           set -eu

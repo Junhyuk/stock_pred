@@ -13,6 +13,9 @@ on:
       phase:
         type: string
         required: true
+      require_morning_complete:
+        type: boolean
+        default: false
   push:
     branches:
       - master
@@ -122,9 +125,10 @@ jobs:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
           PHASE: ${{ inputs.phase || 'push' }}
           EVENT_NAME: ${{ github.event_name }}
+          REQUIRE_MORNING_COMPLETE: ${{ inputs.require_morning_complete }}
         run: |
           flags=()
-          if [[ "$EVENT_NAME" == schedule ]]; then flags+=(--scheduled); fi
+          if [[ "$EVENT_NAME" == schedule || "$REQUIRE_MORNING_COMPLETE" == true ]]; then flags+=(--scheduled); fi
           python3 scripts/verify_live_market_release.py --base-url "$PAGES_BASE_URL" \
             --phase "$PHASE" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash

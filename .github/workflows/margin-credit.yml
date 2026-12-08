@@ -13,6 +13,12 @@ on:
         description: Check morning recovery receipts on this runner without publishing
         type: boolean
         default: false
+      recovery_date:
+        description: Morning recovery date in Asia/Seoul
+        type: string
+      recovery_slot:
+        description: Cloud scheduler slot in Asia/Seoul
+        type: string
 
 permissions:
   contents: read
@@ -28,7 +34,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/master' &&
       (contains(fromJSON('["38 22 * * *", "45 22 * * *", "7 23 * * *"]'), github.event.schedule)
-      || inputs.check_morning_recovery)
+      || inputs.check_morning_recovery || inputs.recovery_date != '' || inputs.recovery_slot != '')
     runs-on: ubuntu-latest
     timeout-minutes: 4
     permissions:
@@ -37,6 +43,7 @@ jobs:
       pages: read
     outputs:
       action: ${{ steps.check.outputs.action }}
+      reason: ${{ steps.check.outputs.reason }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -49,13 +56,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MORNING_TRIGGER: ${{ inputs.check_morning_recovery && 'backup-check' || 'backup' }}
           RECOVERY_SCHEDULE: ${{ github.event.schedule }}
+          RECOVERY_DATE: ${{ inputs.recovery_date }}
+          RECOVERY_SLOT: ${{ inputs.recovery_slot }}
           PYTHONPATH: src
         run: python3 scripts/morning_recovery.py --backup-check
 
   recover_morning:
     needs: check_recovery
     if: >-
-      github.event_name == 'schedule'
+      (github.event_name == 'schedule' || (inputs.recovery_date != '' && inputs.recovery_slot != ''))
+      && !inputs.check_morning_recovery
       && github.run_attempt == '1' && (needs.check_recovery.outputs.action == 'run' || needs.check_recovery.outputs.action == 'deploy')
     permissions:
       contents: write
@@ -67,11 +77,42 @@ jobs:
     with:
       mode: morning
       recovery: true
+      recovery_date: ${{ inputs.recovery_date || '' }}
+      recovery_slot: ${{ inputs.recovery_slot || '' }}
+
+  audit_morning:
+    needs: [check_recovery, recover_morning]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/master' && github.event_name == 'workflow_dispatch'
+      && !inputs.check_morning_recovery && inputs.recovery_slot == '09:07'
+      && needs.check_recovery.outputs.reason != 'invalid_or_stale_external_request'
+      && needs.check_recovery.outputs.reason != 'before_0907_kst'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      actions: read
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: master
+      - name: Audit public morning forecast after the deadline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_DATE: ${{ inputs.recovery_date }}
+          RECOVERY_SLOT: ${{ inputs.recovery_slot }}
+          RECOVERY_ACTION: ${{ needs.check_recovery.outputs.action }}
+          RECOVERY_REASON: ${{ needs.check_recovery.outputs.reason }}
+          MARKET_RECOVERY_RESULT: ${{ needs.recover_morning.result }}
+          PYTHONPATH: src
+        run: python3 scripts/morning_recovery.py --audit
 
   credit:
     needs: recover_morning
     if: >-
       !cancelled() && github.ref == 'refs/heads/master' && !inputs.check_morning_recovery
+      && inputs.recovery_date == '' && inputs.recovery_slot == ''
       && (github.event_name == 'workflow_dispatch' || github.event.schedule == '45 22 * * *'
       || github.event.schedule == '30 9 * * 1-5')
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # Research forecast automation boundary
 
-GitHub Actions on `ubuntu-latest` is the runner for the next-session Korea and US research forecast. Cloudflare Workers are not. scikit-learn and LightGBM stay on the GitHub-hosted runner.
+GitHub Actions on `ubuntu-latest` runs the next-session Korea and US research forecast, including scikit-learn and LightGBM. Cloudflare runs the independent publication check and requests recovery through the GitHub API.
 
 The morning workflow starts daily at 07:30 Asia/Seoul (`30 22 * * *` UTC). This is the only scheduled forecast. Manual morning recovery checks the published revision before collecting or redeploying. Manual preview runs publish the next-session B/C estimates to a separate research payload, using the actual input cutoff. The market job publishes reviewed closing prices, indicators, history and catalog in one commit. Pages builds the native SQLite database from that catalog and verifies its manifest. Forecast preparation starts from the same public revision and uses an encrypted cache handoff. A second deployment follows the first and includes the verified forecast payloads. The market job has a 14-minute limit, forecast has 25 minutes and each Pages deployment has five minutes.
 

@@ -12,6 +12,12 @@ on:
       recovery:
         type: boolean
         required: true
+      recovery_date:
+        type: string
+        default: ''
+      recovery_slot:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       mode:
@@ -69,6 +75,8 @@ jobs:
         env:
           MORNING_TRIGGER: ${{ inputs.recovery && 'backup' || github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
           RECOVERY_SCHEDULE: ${{ inputs.recovery && github.event.schedule || '' }}
+          RECOVERY_DATE: ${{ inputs.recovery && inputs.recovery_date || '' }}
+          RECOVERY_SLOT: ${{ inputs.recovery && inputs.recovery_slot || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           JOB_STARTED_AT=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
@@ -730,6 +738,7 @@ jobs:
     with:
       revision: ${{ needs.forecast.outputs.revision || needs.market_data.outputs.recovery_revision }}
       phase: forecast
+      require_morning_complete: ${{ inputs.recovery == true }}
 
   preview:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'preview' && github.ref == 'refs/heads/master'

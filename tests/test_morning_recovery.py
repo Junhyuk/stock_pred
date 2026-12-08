@@ -206,6 +206,29 @@ def test_verified_completion_deploys_a_pinned_tip(commit):
         assert decision == {'action': 'deploy', 'revision': tip, 'kst_date': DAY}
 
 
+def test_external_recovers_corrupt_public_morning_receipt_at_the_live_revision(commit):
+    forecast = commit(SUBJECT, status(), marker=DAY)
+    live = commit('Later reviewed market updates')
+    assert recovery.decide(NOW, REPO, lambda: live, morning_is_public=lambda day: False) == {
+        'action': 'deploy', 'revision': live, 'kst_date': DAY, 'reason': 'live_morning_receipt_invalid',
+    }
+    assert recovery.decide(NOW, REPO, lambda: forecast, morning_is_public=lambda day: True)['action'] == 'skip'
+
+
+def test_public_receipt_requires_the_archived_b_bytes():
+    from roboquant.index_forecast.morning_receipt import NAMES
+
+    snapshot = b'{"markets":[]}'
+    receipt = {'schema_version': 1, 'kst_date': DAY, 'complete': True, 'checked_at': CHECKED,
+               'run_url': f'https://github.com/{REPO}/actions/runs/123',
+               'payload_checksums': dict.fromkeys(NAMES, hashlib.sha256(snapshot).hexdigest())}
+    for payload, expected in ((snapshot, receipt), (b'{}', {}), (b'', {})):
+        def read(name):
+            return json.dumps(receipt).encode() if name == 'stock-radar-morning-v1.json' else payload
+
+        assert recovery.verified_public_morning(DAY, REPO, read) == expected
+
+
 @pytest.mark.parametrize('problem', ['missing', 'tampered', 'reference_only', 'stale', 'partial', 'us_only', 'late'])
 def test_old_completion_marker_requires_both_current_verified_korean_primaries(commit, problem):
     markets = rows()
@@ -368,7 +391,7 @@ def actions_fixture(primary_jobs=(), backup_jobs=(), created_at=PREPARED):
 def runner(run_id, *, event='schedule', status='completed', name='market_data', conclusion='success',
            assigned=True, branch='master', created_at=PREPARED, started_at=CHECKED, attempt=1):
     steps = [{'name': 'Install market collectors', 'conclusion': conclusion}]
-    return ({'id': run_id, 'event': event, 'head_branch': branch, 'status': status,
+    return ({'id': run_id, 'event': event, 'head_branch': branch, 'status': status, 'conclusion': conclusion,
              'created_at': created_at, 'run_attempt': attempt},
             [{'name': name, 'runner_id': 123 if assigned else None, 'started_at': started_at,
               'status': 'completed' if conclusion else 'in_progress', 'conclusion': conclusion, 'steps': steps}])
@@ -471,7 +494,8 @@ def test_backup_recovers_missing_publication_even_with_irrelevant_runs(commit, p
 
 
 @pytest.mark.parametrize(('time', 'verification', 'expected'), [
-    ('08:58:00', 'success', 'run'),
+    ('08:34:59', 'success', 'run'),
+    ('08:35:00', 'success', 'skip'),
     ('09:00:00', 'success', 'skip'),
     ('12:32:10', 'success', 'skip'),
     ('12:32:10', 'failure', 'run'),
@@ -485,7 +509,7 @@ def test_late_backup_uses_verified_market_publication(commit, time, verification
     instant = datetime.fromisoformat(f'{DAY}T{time}+09:00')
     result = recovery.backup_decision(instant, REPO, undecided, api, '42', '1')
     assert result['action'] == expected
-    if expected == 'skip':
+    if expected == 'skip' and time != '08:35:00':
         assert result['reason'] == 'market_already_verified_after_forecast_deadline'
         assert result['related_run_id'] == '10'
 
@@ -508,11 +532,15 @@ def test_backup_uses_completed_publication_to_skip_or_redeploy(commit, deployed,
     assert result['action'] == expected
 
 
-def test_duplicate_backup_and_later_scheduled_reruns_are_bounded(commit):
-    api, calls = actions_fixture(backup_jobs=[runner(41, name='recover_morning / market_data', conclusion='failure', attempt=3)])
-    result = recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')
-    assert (result['action'], result['reason'], result['related_run_id']) == ('skip', 'backup_already_started', '41')
+def test_failed_backup_can_retry_once_and_later_scheduled_reruns_are_bounded(commit):
+    first = runner(41, name='recover_morning / market_data', conclusion='failure', attempt=3)
+    api, calls = actions_fixture(backup_jobs=[first])
+    assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['action'] == 'run'
     assert 'actions/runs/41/attempts/1/jobs?per_page=100' in calls
+    second = runner(43, name='recover_morning / market_data', event='workflow_dispatch', conclusion='failure')
+    api, _ = actions_fixture(backup_jobs=[first, second])
+    result = recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')
+    assert (result['action'], result['reason']) == ('skip', 'automatic_recovery_limit')
     assert recovery.backup_decision(NOW, REPO, undecided, undecided, '42', '2')['action'] == 'skip'
     api, _ = actions_fixture(created_at='2026-12-01T22:45:00Z')
     assert recovery.backup_decision(NOW, REPO, undecided, api, '42', '1')['reason'] == 'original_schedule_is_from_another_kst_date'
@@ -535,3 +563,45 @@ def test_retained_cfd_alone_does_not_repeat_verified_forecasts(commit, source, c
         report['morning_source_checks'][source] = coverage
     forecast = commit(SUBJECT, report, marker=DAY)
     assert recovery.decide(NOW, REPO, lambda: forecast)['action'] == action
+
+
+@pytest.mark.parametrize(('slot', 'checked', 'prior', 'action'), [
+    ('07:36', '07:36:01', False, 'run'),
+    ('07:57', '07:57:01', True, 'run'),
+    ('08:17', '08:35:00', False, 'skip'),
+    ('09:07', '09:07:01', True, 'skip'),
+    ('09:07', '09:07:01', False, 'run'),
+])
+def test_external_recovers_a_missing_schedule_or_skips_verified_market(commit, slot, checked, prior, action):
+    instant = datetime.fromisoformat(f'{DAY}T{checked}+09:00')
+    run, jobs = runner(41, name='recover_morning / market_data', event='workflow_dispatch')
+    jobs.append({'name': 'recover_morning / deploy_market / deploy', 'conclusion': 'success',
+                 'completed_at': CHECKED, 'steps': [
+                     {'name': 'Verify public market feeds and Android SQLite', 'conclusion': 'success'},
+                 ]})
+    api, _ = actions_fixture(backup_jobs=[(run, jobs)] if prior else [])
+    assert recovery.backup_decision(instant, REPO, undecided, api, '42', '1', slot=slot)['action'] == action
+
+
+@pytest.mark.parametrize(('day', 'slot', 'valid'), [
+    (DAY, '07:36', True), (DAY, '09:07', True),
+    ('2026-12-02', '07:36', False), (DAY, '07:45', False), ('', '07:36', False),
+])
+def test_external_only_accepts_a_current_dated_slot(day, slot, valid):
+    assert recovery.valid_external_request(day, slot, DAY) is valid
+
+
+@pytest.mark.parametrize(('receipt', 'action', 'operational', 'runs', 'expected'), [
+    ({'schema_version': 1, 'complete': True, 'kst_date': DAY}, 'skip', {}, [], 'published'),
+    ({'complete': True, 'kst_date': '2026-12-02'}, 'deploy', {}, [], 'pages_not_verified'),
+    ({}, 'run', {'kst_date': DAY, 'mode': 'morning', 'reason': 'korean_model_a_incomplete'}, [], 'models_not_ready'),
+    ({}, 'run', {}, [runner(11, conclusion='failure')[0]], 'runner_failed'),
+    ({}, 'run', {}, [], 'primary_schedule_missing'),
+    ({}, 'skip', {}, [runner(11)[0]], 'forecast_deadline_passed'),
+])
+def test_final_audit_does_not_equate_workflow_success_with_forecast(receipt, action, operational, runs, expected):
+    assert recovery.audit_reason(DAY, receipt, action, operational, runs) == expected
+
+
+def test_final_audit_distinguishes_missing_primary_and_failed_recovery():
+    assert recovery.audit_reason(DAY, {}, 'run', {}, [], failed_recovery=True) == 'runner_failed'
