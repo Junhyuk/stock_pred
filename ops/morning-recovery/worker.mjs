@@ -48,7 +48,7 @@ async function appJwt(env, now) {
 function githubPost(fetch, url, authorization, payload) {
   return fetch(url, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual', // Reject redirect responses without forwarding the authorization header.
     signal: AbortSignal.timeout(10000),
     headers: {
       Authorization: 'Bearer ' + authorization,

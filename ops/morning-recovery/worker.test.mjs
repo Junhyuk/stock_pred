@@ -53,6 +53,8 @@ test('a missed morning sends a current dated recovery with an installation token
   const up = upstream({ stored: { ...receipt, kst_date: '2026-12-05' } });
   assert.equal(await checkMorning(event, env, up), 'dispatched');
   const [tokenCall, dispatch] = up.calls.slice(-2);
+  assert.equal(tokenCall.init.redirect, 'manual');
+  assert.equal(dispatch.init.redirect, 'manual');
   const token = tokenCall.init.headers.Authorization.split(' ')[1];
   const [header, claims, signature] = token.split('.');
   assert.equal(JSON.parse(Buffer.from(header, 'base64url')).alg, 'RS256');
