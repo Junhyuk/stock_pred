@@ -41,6 +41,7 @@ jobs:
             tests/test_premarket_trading_day_gate.py \
             tests/test_premarket_workflow_smoke.py \
             tests/test_morning_recovery.py \
+            tests/test_credit_refresh.py \
             tests/test_pages_artifact_wait.py \
             tests/test_unofficial_numerics.py
 

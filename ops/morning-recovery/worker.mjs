@@ -98,7 +98,8 @@ export async function checkMorning(event, env, {
     return 'slot_closed';
   }
 
-  if (!smoke) {
+  // The final audit also verifies the day's market deployment on GitHub.
+  if (!smoke && slot !== '09:07') {
     try {
       if (await publicCompletion(fetch, day, now)) {
         logger.info({ ...report, outcome: 'published' });

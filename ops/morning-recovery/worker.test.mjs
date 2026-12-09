@@ -90,6 +90,14 @@ test('after the deadline, request final audit and market-only recovery if Pages 
   assert.equal(JSON.parse(up.calls.at(-1).init.body).inputs.recovery_slot, '09:07');
 });
 
+test('the 09:07 audit still checks the market deployment when a current forecast is public', async () => {
+  const scheduledTime = Date.parse('2026-12-08T09:07:00+09:00');
+  const up = upstream();
+  assert.equal(await checkMorning({ cron: '7 0 * * *', scheduledTime }, env, { ...up, now: scheduledTime }), 'dispatched');
+  const inputs = JSON.parse(up.calls.at(-1).init.body).inputs;
+  assert.deepEqual(inputs, { recovery_date: '2026-12-08', recovery_slot: '09:07' });
+});
+
 test('bad stored B hash causes a recovery check', async () => {
   const up = upstream({ archived: '{}' });
   assert.equal(await checkMorning(event, env, up), 'dispatched');
