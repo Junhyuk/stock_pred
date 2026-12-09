@@ -31,6 +31,7 @@
     main :is(a, summary, select, [role="tabpanel"]):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
     .forecast-header { align-items: center; justify-content: space-between; margin-bottom: 18px; }
     .forecast-header h1 { margin: 0 0 5px; font-size: clamp(27px, 4vw, 38px); letter-spacing: -.035em; }
+    .radar-link { color: var(--focus); font-weight: 700; padding-block: 8px; text-underline-offset: 3px; }
     #kst-clock { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
     .market-toolbar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .market-tabs {
@@ -323,6 +324,7 @@
       <h1>다음 거래일 지수 예측</h1>
       <p id="kst-clock">한국 시각 확인 중</p>
     </div>
+    <a class="radar-link" href="radar/">증시레이더 앱형 보기 <span aria-hidden="true">↗</span></a>
   </header>
   <div class="market-toolbar">
     <nav class="market-tabs" role="tablist" aria-label="시장">

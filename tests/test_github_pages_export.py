@@ -90,6 +90,10 @@ def test_export_github_pages_site_writes_static_json_and_relative_assets(tmp_pat
     )
 
     assert result["status"] == "exported"
+    public_radar = ROOT / "docs/radar"
+    for asset in public_radar.iterdir():
+        if asset.suffix in {".html", ".css", ".js"}:
+            assert (output / "radar" / asset.name).read_bytes() == asset.read_bytes()
     landing = (output / "index.html").read_text(encoding="utf-8")
     assert 'href="reliable-index-forecast.html"' in landing
     assert 'Top50 Daily Dashboard' not in landing

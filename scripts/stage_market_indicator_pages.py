@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,7 @@ from scripts.export_market_indicator_sqlite import (
     DATABASE,
     MANIFEST,
     MAX_SIZE,
+    compact,
     export,
     read_only,
     verify_pair,
@@ -121,6 +124,53 @@ def stage_database(data_dir, target, previous_base_url, *, require_current=False
         target.mkdir(parents=True, exist_ok=True)
         for name in (DATABASE, MANIFEST):
             shutil.copyfile(pair / name, target / name)
+        if require_current:
+            stage_radar_markets(target)
+
+
+def stage_radar_markets(data_dir):
+    """Publish individually loadable histories from the same verified public SQLite."""
+    manifest = verify_pair(data_dir)
+    target = data_dir / "radar-markets"
+    with tempfile.TemporaryDirectory(dir=data_dir) as scratch, read_only(data_dir / DATABASE) as db:
+        staged = Path(scratch) / target.name
+        (staged / "series").mkdir(parents=True)
+        release = {"schema_version": 1, "database_sha256": manifest["sha256"]}
+        meta = dict(db.execute("SELECT key, value FROM meta"))
+
+        def details(table):
+            return [json.loads(row[0]) for row in db.execute(f"SELECT payload_json FROM {table} ORDER BY ordinal")]
+
+        def write(path, payload):
+            (staged / path).write_text(compact({**release, **payload}) + "\n", encoding="utf-8")
+
+        series = []
+        for sid, metadata, first, last in db.execute(
+            "SELECT id, metadata_json, first_date, last_date FROM series ORDER BY rowid"
+        ):
+            if re.fullmatch(r"[a-z0-9_]+", sid) is None:
+                raise ValueError(f"invalid market series identifier: {sid}")
+            row = json.loads(metadata)
+            observations = list(db.execute(
+                "SELECT date, value FROM observations WHERE series_id = ? ORDER BY date", (sid,)
+            ))
+            history = {key: row.pop(key) for key in ("release_dates", "release_urls", "source_receipts") if key in row}
+            write(f"series/{sid}.json", {**history, "id": sid, "points": observations})
+            series.append({
+                **row,
+                "first_date": first,
+                "last_date": last,
+                "point_count": sum(value is not None for _, value in observations),
+                "latest_value": next((value for _, value in reversed(observations) if value is not None), None),
+            })
+        write("index.json", {
+            "as_of_date": meta["as_of_date"],
+            "generated_at": manifest["generated_at"],
+            "series": series,
+            "model_links": details("model_links"),
+        })
+        write("calendar.json", {"events": details("events"), "releases": details("releases")})
+        staged.rename(target)
 
 
 def stage_pages(target, previous_base_url, *, credit_key=""):

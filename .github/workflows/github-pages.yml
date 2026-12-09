@@ -87,6 +87,15 @@ jobs:
           python3 scripts/stage_market_indicator_pages.py --output-dir _site --previous-base-url "$PAGES_BASE_URL/data"
           jq -n --arg revision "$(git rev-parse HEAD)" '{revision: $revision}' > _site/market-release.json
 
+      - name: Check staged Radar navigation and charts in Chrome
+        if: inputs.phase == ''
+        env:
+          RADAR_SITE: _site
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/radar-ui" --no-save playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/radar-ui/node_modules" node tests/radar_ui.test.cjs
+
       - name: Upload artifact
         id: pages_artifact
         uses: actions/upload-pages-artifact@v5

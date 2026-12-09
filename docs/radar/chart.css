@@ -1,0 +1,199 @@
+.rc {
+  min-width: 0;
+  display: grid;
+  gap: .45rem;
+  color: var(--ink, #eaf2ef);
+}
+.rc :is(button, input, summary) { box-sizing: border-box; }
+.rc [hidden], .rf [hidden] { display: none !important; }
+.rc-toolbar, .rc-periods, .rc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  min-width: 0;
+}
+.rc-toolbar { column-gap: .55rem; }
+.rc button, .rc-custom > summary, .rf-segments > * {
+  min-width: 0;
+  min-height: 2.2rem;
+  padding: .3rem .58rem;
+  border: 1px solid var(--line, #345056);
+  border-radius: .48rem;
+  background: var(--raised, #1c343a);
+  color: var(--ink, #eaf2ef);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 625;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.rc button[aria-pressed=true], .rf-segments > [aria-pressed=true], .rf-segments > [aria-current=page] {
+  background: var(--accent, #79dfc5);
+  border-color: var(--accent, #79dfc5);
+  color: #102d2a;
+}
+.rc button:disabled { opacity: .46; cursor: default; }
+.rc-tools button { min-width: 2.2rem; padding-inline: .4rem; font-size: 1rem; }
+.rc-custom { position: relative; min-width: 0; }
+.rc-custom > summary {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  list-style: none;
+}
+.rc-custom > summary::after { content: '▾'; }
+.rc-custom[open] > summary::after { content: '▴'; }
+.rc-custom > summary::-webkit-details-marker { display: none; }
+.rc .rc-dates {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + .3rem);
+  inset-inline-end: 0;
+  width: min(12rem, 52vw);
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: .7rem;
+  border: 1px solid var(--line, #345056);
+  border-radius: .65rem;
+  background: var(--panel, #13272c);
+  box-shadow: 0 .7rem 1.4rem #0006;
+  text-align: start;
+}
+.rc-toolbar > .rc-custom:first-child .rc-dates { inset-inline: 0 auto; }
+.rc-dates label { display: grid; gap: .2rem; color: var(--muted, #a9bfc0); font-size: .8rem; }
+.rc-dates input { min-width: 0; width: 100%; color-scheme: dark; font-size: .85rem; }
+.rc-error { margin: 0; color: #ffb8b0; font-size: .75rem; }
+.rc-range, .rc-empty {
+  margin: 0;
+  color: var(--muted, #a9bfc0);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.rc-plot {
+  height: clamp(10.75rem, 27vw, 15rem);
+  min-width: 0;
+  background: color-mix(in srgb, var(--paper, #0c191d) 58%, var(--panel, #13272c));
+  border-radius: .6rem;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.rc-plot svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.rc-axis { fill: var(--muted, #a9bfc0); font: 11px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.rc-grid { stroke: color-mix(in srgb, var(--line, #345056) 75%, transparent); stroke-width: 1; }
+.rc-zero { stroke: var(--muted, #a9bfc0); stroke-width: 1.15; opacity: .75; }
+.rc-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rc-cursor { stroke: var(--ink, #eaf2ef); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
+.rc-dot { stroke: var(--paper, #0c191d); stroke-width: 1.3; }
+.rc-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .7rem;
+  align-items: baseline;
+  padding: .42rem .62rem;
+  border: 1px solid var(--line, #345056);
+  border-radius: .52rem;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.rc-readout time { color: var(--accent, #79dfc5); font-weight: 725; }
+.rc-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: .18rem .7rem; }
+.rc-reading { display: inline-flex; gap: .3rem; align-items: center; }
+.rc-key { width: .8rem; border-top: 2px solid currentColor; flex-shrink: 0; }
+.rc-key-dashed { border-top-style: dashed; }
+.rc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.rc-dialog { width: min(68rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); }
+.rc-dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: .65rem; margin: 0 0 .8rem; }
+.rc-dialog-heading h2 { margin: 0; }
+.rc-dialog .rc-plot { height: clamp(14rem, 54dvh, 36rem) !important; }
+
+.rf { display: grid; gap: 1rem; min-width: 0; }
+.rf * { min-width: 0; }
+.rf-segments { display: flex; flex-wrap: wrap; gap: .38rem; justify-content: flex-start; }
+.rf-segments > * {
+  display: inline-flex;
+  min-height: 2.55rem;
+  padding: .48rem .85rem;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  font-size: .9rem;
+}
+.rf-overview { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.rf-market, .rf-daily { display: grid; gap: .75rem; align-content: start; }
+.rf-overview .rf-market[data-selected=false] { display: none; }
+.rf-market-head { display: grid; gap: .25rem; }
+.rf-market-head :is(h2,p) { margin: 0; }
+.rf-basis { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem .5rem; font-size: .85rem; font-weight: 700; }
+.rf-flag { color: #ffd7a3; font-weight: 600; }
+.rf-subtle { color: var(--muted, #a9bfc0); font-size: .81rem; }
+.rf-card {
+  display: grid;
+  gap: .52rem;
+  align-content: start;
+  min-width: 0;
+  padding: clamp(.75rem, 1.5vw, 1rem);
+  border: 1px solid var(--line, #345056);
+  border-radius: .9rem;
+  background: var(--panel, #13272c);
+}
+.rf-card > :is(h2,h3,p) { margin: 0; }
+.rf-card h3 { font-size: 1rem; }
+.rf-card .rf-subtle { margin: 0; }
+.rf-trend h3, .rf-highlight > .rf-investor-choice { color: var(--investor, var(--ink, #eaf2ef)); }
+.rf-table-wrap { overflow-x: auto; }
+.rf-table { width: 100%; border-collapse: collapse; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.rf-table :is(th,td) { padding: .4rem .3rem; border-bottom: 1px solid var(--line, #345056); text-align: right; white-space: nowrap; }
+.rf-table th:first-child { text-align: left; }
+.rf-table thead th { color: var(--muted, #a9bfc0); }
+.rf-table tbody th { font-weight: 550; }
+.rf-table tbody tr:last-child :is(th,td) { border-bottom: 0; }
+.rf-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin: 0; font-variant-numeric: tabular-nums; }
+.rf-values > div { display: grid; gap: .1rem; }
+.rf-values dt { color: var(--muted, #a9bfc0); font-size: .7rem; }
+.rf-values dd { margin: 0; font-size: .92rem; font-weight: 750; word-break: normal; }
+.rf-buy { color: var(--up, #ff9994); }
+.rf-sell { color: var(--down, #90bfff); }
+.rf-highlight { gap: .4rem; }
+.rf-highlight::before { content: ''; position: absolute; inset: -.5px -.5px auto; height: .19rem; background: var(--investor); opacity: .85; }
+.rf-highlight { position: relative; overflow: hidden; }
+.rf-highlight .rf-investor-choice { width: 100%; min-height: 2.35rem; padding-inline: .3rem; text-align: start; font-size: .9rem; }
+.rf-highlight .rf-investor-choice[aria-pressed=true] { border-color: var(--investor); }
+.rf-highlight .rf-values { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.rf-highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.rf-history { display: grid; gap: .45rem; }
+.rf-cumulative-history > summary { margin: -.25rem 0; font-weight: 650; }
+.rf-pages { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.rf-pages button { padding-inline: .5rem; min-height: 2.2rem; font-size: .76rem; }
+.rf-page-count { color: var(--muted, #a9bfc0); font-size: .76rem; }
+.rf-bars { display: grid; gap: .75rem; }
+.rf-bar-panel h4 { margin: 0 0 .25rem; font-size: .85rem; }
+.rf-daily-total { font-size: .85rem; font-weight: 650; }
+.rf-detail-trend > button { justify-self: start; }
+.rf-detail-trend > button[aria-pressed=true] { background: var(--accent, #79dfc5); color: #102d2a; }
+.rf-source { gap: .45rem; }
+.rf-source h2 { font-size: 1rem; }
+
+@media (min-width: 800px) {
+  .rf[data-mode=overview] .rf-market-tabs { display: none; }
+  .rf-overview { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .rf-overview .rf-market[data-selected=false] { display: grid; }
+  .rf-daily .rf-highlights .rf-values { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 420px) {
+  .rc button, .rc-custom > summary { min-height: 2.35rem; }
+  .rc-tools button { min-width: 2.35rem; }
+  .rf-table :is(th,td) { padding-inline: .22rem; }
+}
+@media (max-width: 340px) {
+  .rf-highlights { grid-template-columns: minmax(0,1fr); }
+  .rf-highlight .rf-values { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}

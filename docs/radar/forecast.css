@@ -1,0 +1,60 @@
+.forecast-publication { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .9rem; padding-block: .76rem; }
+.forecast-publication p { margin: 0; }
+.forecast-publication time { white-space: nowrap; }
+.forecast-publication .eyebrow { font-size: 1rem; }
+.forecast-home .forecast-market {
+  background: linear-gradient(145deg, #172b38, #121f2d 64%);
+  border-color: #354e61;
+}
+.forecast-market h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: .55rem; font-size: 1.35rem; margin-bottom: .8rem; }
+.forecast-market h3 small { color: var(--accent); font-size: .76rem; letter-spacing: .04em; }
+.forecast-close { margin-bottom: .8rem; }
+.forecast-close p { margin: 0; }
+.forecast-home-chart { margin: .85rem 0; }
+.forecast-home-chart .rc-plot { border-color: #42596a; }
+.forecast-caption { font-size: .88rem; }
+.forecast-model-list { list-style: none; padding: 0; margin: 1rem 0; border-top: 1px solid var(--line); }
+.forecast-model-list li { padding: .55rem 0 .65rem; border-bottom: 1px solid var(--line); }
+.forecast-model-list a { display: flex; justify-content: space-between; gap: .4rem; align-items: center; min-height: 2.25rem; color: var(--ink); text-decoration: none; }
+.forecast-model-list a:hover { color: var(--accent); }
+.forecast-model-list p { margin-bottom: .2rem; }
+.forecast-chevron { margin-inline-end: .18rem; color: var(--accent); font-size: 1.4rem; line-height: 1; }
+.forecast-grade-label, .forecast-result { font-weight: 700; }
+.forecast-notice h2 { font-size: 1.1rem; }
+.forecast-body > :last-child { margin-bottom: 0; }
+.forecast-odds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem; list-style: none; padding: 0; }
+.forecast-odds li, .forecast-grade { border: 1px solid var(--line); background: #0e2027; border-radius: .7rem; padding: .75rem; }
+.forecast-odds li { display: flex; flex-direction: column; }
+.forecast-odds strong { font-size: clamp(1.18rem, 4vw, 1.55rem); font-variant-numeric: tabular-nums; }
+.forecast-odds small { font-size: .77rem; }
+.forecast-grade { margin-bottom: .75rem; }
+.forecast-grade p { margin: 0; }
+.forecast-grade-steps { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: .23rem; margin: .65rem 0 .45rem; }
+.forecast-grade-steps i { height: .55rem; border-radius: 2px; background: currentColor; opacity: .3; }
+.forecast-grade-steps .selected { opacity: 1; outline: 1px solid currentColor; outline-offset: 2px; }
+.forecast-tone-up { color: var(--up); }
+.forecast-tone-down { color: var(--down); }
+.forecast-tone-flat { color: var(--ink); }
+.forecast-definitions { display: grid; gap: .32rem .8rem; margin-bottom: .8rem; }
+.forecast-definitions div { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); }
+.forecast-definitions dt { color: var(--muted); }
+.forecast-definitions dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.forecast-disclosure { margin-bottom: .65rem; border-top: 1px solid var(--line); }
+.forecast-disclosure[open] { padding-bottom: .4rem; }
+.forecast-detail > .chips { margin-top: .7rem; }
+.forecast-range { margin: 1rem .35rem 1.2rem; }
+.forecast-range-track { position: relative; height: 2rem; border-radius: .4rem; background: #0e1e27; }
+.forecast-range-fill { position: absolute; inset-block: .55rem; border-radius: .25rem; background: #3b726e; }
+.forecast-marker { position: absolute; top: .15rem; bottom: .15rem; border-left: 3px solid currentColor; transform: translateX(-50%); }
+.forecast-marker-close { color: #c5dae7; }
+.forecast-marker-expected { color: var(--accent); }
+.forecast-marker-actual { color: #ffd18a; }
+.forecast-range-legend { display: flex; flex-wrap: wrap; gap: .25rem .85rem; margin-top: .35rem; font-size: .81rem; }
+.forecast-range-legend span::before { content: ""; display: inline-block; width: .72em; margin-right: .25em; border-top: .27em solid currentColor; vertical-align: .14em; }
+.forecast-stock-search { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .75rem; margin-bottom: .9rem; }
+.forecast-stock-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .3rem 1.2rem; padding: 0; list-style: none; }
+.forecast-stock-list li { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.forecast-stock-list small { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 740px) {
+  .forecast-definitions div { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .5rem; }
+}

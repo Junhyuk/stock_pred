@@ -34,6 +34,19 @@ from roboquant.market_us_linkage import get_market_us_linkage_shadow
 DEFAULT_OUTPUT = ROOT / "reports" / "github_pages_site"
 DISCLAIMER = "연구·정보제공용 대시보드입니다. 투자 판단과 책임은 사용자 본인에게 있으며 수익을 보장하지 않습니다."
 INDEX_FORECAST_PAGE_FILES = (
+    "radar/index.html",
+    "radar/app.js",
+    "radar/clock.js",
+    "radar/chart.js",
+    "radar/chart.css",
+    "radar/radar.css",
+    "radar/forecast.js",
+    "radar/forecast.css",
+    "radar/forecast-data.js",
+    "radar/flow.js",
+    "radar/markets.js",
+    "radar/markets-data.js",
+    "radar/markets.css",
     "index-forecast.html",
     "reliable-index-forecast.html",
     "assets/index-forecast.js",

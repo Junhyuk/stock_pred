@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1920">
+  <title>증시레이더 · 국내 시장 리포트</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./radar.css">
+  <link rel="stylesheet" href="./chart.css">
+  <link rel="stylesheet" href="./markets.css">
+  <link rel="stylesheet" href="./forecast.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 바로가기</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <a class="brand" href="#/home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>증시레이더</a>
+      <a class="research" href="../reliable-index-forecast.html">연구 리포트 <span aria-hidden="true">↗</span></a>
+    </div>
+    <nav class="destinations" aria-label="시장 탐색">
+      <a data-section="home" href="#/home">시장 홈</a>
+      <a data-section="report" href="#/report/KOSPI/B">지수 예측</a>
+      <a data-section="flow" href="#/flow/KOSPI">투자자 수급</a>
+      <a data-section="markets" href="#/markets">시장 지표</a>
+      <a data-section="benchmarks" href="#/benchmarks/KOSPI200">대표 지수</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="page-head">
+      <h1 id="page-title">국내 시장 리포트</h1>
+      <button type="button" id="refresh" aria-label="자료 새로고침"><span aria-hidden="true">↻</span> 새로고침</button>
+    </div>
+    <p id="connection" role="status" hidden></p>
+    <p id="loading" class="muted" role="status">자료를 불러오는 중…</p>
+    <div id="outlet"></div>
+    <noscript><p>차트를 보려면 자바스크립트를 켜 주세요. <a href="../reliable-index-forecast.html">연구 리포트 보기</a></p></noscript>
+  </main>
+  <footer>
+    <button type="button" id="show-notice">예측·책임 안내</button>
+    <a href="https://junhyuk.github.io/stock-radar/privacy/">개인정보처리방침</a>
+  </footer>
+  <dialog aria-labelledby="notice-title" id="notice">
+    <h2 id="notice-title">예측 안내</h2>
+    <p>코스피와 코스닥의 지수 예측은 실제 결과와 다를 수 있습니다.</p>
+    <p class="responsibility"><strong>모든 투자 판단과 그 결과에 대한 책임은 투자자 본인에게 있습니다.</strong></p>
+    <p>매일 오전 7시 30분(한국 시간)에 자료 수집을 시작합니다. 이 화면을 열어 두면 오전 8시 10분부터 발행 여부를 확인합니다. 자료마다 표시된 기준일을 확인해 주세요.</p>
+    <form method="dialog"><button value="accept" autofocus>확인</button></form>
+  </dialog>
+</body>
+</html>
