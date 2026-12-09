@@ -4,24 +4,16 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-12-08T09:04:39.846243+00:00",
+  "snapshot_received_at": "2026-12-09T22:37:29.132932+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-08",
+  "window_start": "2024-12-10",
   "window_label": "2년",
   "average_sessions": 20,
-  "provisional_dates": [
-    "2026-12-08"
-  ],
+  "provisional_dates": [],
   "revisions": [],
   "markets": {
     "KOSPI": {
       "sessions": [
-        {
-          "date": "2024-12-09",
-          "foreign_eok": 1048.8,
-          "institution_eok": 6916.1,
-          "personal_eok": -8908.9
-        },
         {
           "date": "2024-12-10",
           "foreign_eok": -1066.7,
@@ -2928,20 +2920,20 @@
         },
         {
           "date": "2026-12-08",
-          "foreign_eok": -10020.2,
-          "institution_eok": 3083.7,
-          "personal_eok": -2226.6
+          "foreign_eok": -10519.9,
+          "institution_eok": 2850.5,
+          "personal_eok": -1522.9
+        },
+        {
+          "date": "2026-12-09",
+          "foreign_eok": -9306.5,
+          "institution_eok": -3591.6,
+          "personal_eok": 3409.1
         }
       ]
     },
     "KOSDAQ": {
       "sessions": [
-        {
-          "date": "2024-12-09",
-          "foreign_eok": 2063.7,
-          "institution_eok": 1001.9,
-          "personal_eok": -3112.6
-        },
         {
           "date": "2024-12-10",
           "foreign_eok": 2915.8,
@@ -5848,9 +5840,15 @@
         },
         {
           "date": "2026-12-08",
-          "foreign_eok": -854.9,
-          "institution_eok": 870.4,
-          "personal_eok": -77.5
+          "foreign_eok": -943.2,
+          "institution_eok": 877.4,
+          "personal_eok": 9.5
+        },
+        {
+          "date": "2026-12-09",
+          "foreign_eok": -1227.3,
+          "institution_eok": 795.4,
+          "personal_eok": 604.4
         }
       ]
     }

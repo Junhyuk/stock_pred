@@ -1,21 +1,21 @@
 {
-  "asof_date": "2026-12-04",
+  "asof_date": "2026-12-09",
   "c_trigger": {
     "moves": {
-      "KOSDAQ": -0.05916971949267983,
-      "KOSPI": -0.05014615087699587
+      "KOSDAQ": -0.006716653187668773,
+      "KOSPI": -0.012673574293269475
     },
-    "status": "triggered"
+    "status": "not_triggered"
   },
-  "cutoff": "2026-12-04T22:41:11.583878+00:00",
-  "issue_kind": "preliminary",
-  "issued_at": "2026-12-04T22:41:13.294690+00:00",
+  "cutoff": "2026-12-09T22:38:39.227021+00:00",
+  "issue_kind": "final",
+  "issued_at": "2026-12-09T22:38:42.270433+00:00",
   "markets": {
     "KOSDAQ150": {
-      "asof_date": "2026-12-04",
+      "asof_date": "2026-12-09",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-04T22:41:11.583878+00:00",
+      "cutoff": "2026-12-09T22:38:39.227021+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -28,7 +28,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 3,
+          "missing_final": 4,
           "model_version": null,
           "n": 0
         },
@@ -38,7 +38,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 3,
+          "missing_final": 4,
           "model_version": null,
           "n": 0
         },
@@ -48,14 +48,14 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         }
       },
       "history": {
-        "count": 1227,
-        "end": "2026-12-03",
+        "count": 1230,
+        "end": "2026-12-08",
         "start": "2021-11-29"
       },
       "models": {
@@ -68,20 +68,20 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "derived_publication_unavailable",
-          "status": "not_ready"
+          "reason": "broad_trigger_not_met",
+          "status": "not_triggered"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-07"
+      "target_date": "2026-12-10"
     },
     "KOSPI200": {
-      "asof_date": "2026-12-04",
+      "asof_date": "2026-12-09",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-04T22:41:11.583878+00:00",
+      "cutoff": "2026-12-09T22:38:39.227021+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -94,7 +94,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 3,
+          "missing_final": 4,
           "model_version": null,
           "n": 0
         },
@@ -104,7 +104,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 3,
+          "missing_final": 4,
           "model_version": null,
           "n": 0
         },
@@ -114,14 +114,14 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 2,
+          "missing_final": 3,
           "model_version": null,
           "n": 0
         }
       },
       "history": {
-        "count": 1227,
-        "end": "2026-12-03",
+        "count": 1230,
+        "end": "2026-12-08",
         "start": "2021-11-29"
       },
       "models": {
@@ -134,16 +134,16 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "derived_publication_unavailable",
-          "status": "not_ready"
+          "reason": "broad_trigger_not_met",
+          "status": "not_triggered"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-07"
+      "target_date": "2026-12-10"
     }
   },
   "schema_version": 1,
-  "target_date": "2026-12-07"
+  "target_date": "2026-12-10"
 }
