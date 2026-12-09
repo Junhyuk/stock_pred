@@ -24,10 +24,11 @@ from roboquant.research_publication import (
 
 KST = ZoneInfo('Asia/Seoul')
 MORNING_DEADLINE = clock_time(9)
-BACKUP_SLOTS = {'38 22 * * *': '07:38', '45 22 * * *': '07:45', '7 23 * * *': '08:07'}
 STANDARD_BACKUP_SLOT = '07:45'
 AUDIT_SLOT = '09:07'
 AUDIT_SCHEDULE = '7 0 * * *'
+BACKUP_SLOTS = {'38 22 * * *': '07:38', '45 22 * * *': STANDARD_BACKUP_SLOT, '7 23 * * *': '08:07',
+                AUDIT_SCHEDULE: AUDIT_SLOT}
 EXTERNAL_SLOTS = {'07:30', '07:36', '07:57', '08:17', AUDIT_SLOT}
 SUPPLEMENTAL_COLLECTION_DEADLINE = clock_time(8, 35)
 MAX_RECOVERY_ATTEMPTS = 2
@@ -139,11 +140,13 @@ def live_revision(pages_url):
     return revision
 
 
-def verified_public_morning(day, repository, read):
+def verified_public_morning(day, repository, read, *, allow_previous=False):
     try:
         receipt = json.loads(read(MORNING_RECEIPT_FILE))
-        if (receipt.get('schema_version') != 1 or receipt.get('complete') is not True
-                or receipt.get('kst_date') != day or local_clock(receipt['checked_at']).date().isoformat() != day
+        receipt_day = local_clock(receipt['checked_at']).date().isoformat()
+        if (type(receipt.get('schema_version')) is not int or receipt['schema_version'] != 1
+                or receipt.get('complete') is not True or receipt.get('kst_date') != receipt_day
+                or not (receipt_day == day or (allow_previous and receipt_day < day))
                 or not re.fullmatch(rf'https://github\.com/{re.escape(repository)}/actions/runs/[1-9][0-9]*',
                                     receipt['run_url'], re.IGNORECASE)):
             return {}
@@ -151,7 +154,8 @@ def verified_public_morning(day, repository, read):
         if (set(checksums) != MORNING_PAYLOADS
                 or any(not re.fullmatch(r'[a-f0-9]{64}', h) for h in checksums.values())):
             return {}
-        if checksums[MORNING_B_FILE] == hashlib.sha256(read(MORNING_B_SNAPSHOT_FILE)).hexdigest():
+        snapshot = read(MORNING_B_SNAPSHOT_FILE)
+        if 0 < len(snapshot) <= 64000 and checksums[MORNING_B_FILE] == hashlib.sha256(snapshot).hexdigest():
             return receipt
     except (ValueError, AttributeError, KeyError, TypeError):
         pass
@@ -223,32 +227,65 @@ def daily_runs(api, workflow, now, *, event=None):
         page += 1
 
 
-def daily_market_jobs(api, workflow, now, *, backup=False, require_collection=True):
-    """A skipped Actions job has a started_at too. Require a real runner assignment."""
+def assigned_market_job(jobs, name, day):
+    """Skipped jobs can have a start timestamp without ever receiving a runner."""
+    return next((job for job in jobs if job['name'] == name and job.get('runner_id')
+                 and job.get('started_at') and job.get('conclusion') != 'skipped'
+                 and local_clock(job['started_at']).date() == day), None)
+
+
+def daily_market_attempts(api, workflow, now, *, backup=False, original=False):
     day = now.astimezone(KST).date()
     for run in daily_runs(api, workflow, now):
-        # Rerunning credit must not erase the first attempt's recovery evidence.
-        attempt = 1 if backup else run['run_attempt']
-        job_name = 'recover_morning / market_data' if backup else 'market_data'
-        for job in attempt_jobs(api, run, attempt):
-            if (job['name'] != job_name or not job.get('runner_id') or not job.get('started_at')
-                    or job.get('conclusion') == 'skipped' or local_clock(job['started_at']).date() != day):
-                continue
-            if backup and require_collection and not any(
-                step['name'] == 'Install market collectors' and step.get('conclusion') not in (None, 'skipped')
-                for step in job.get('steps', ())
-            ):
-                continue
+        # Credit reruns do not execute recovery again. Audits retain original primary start times.
+        attempt = 1 if backup or original else run['run_attempt']
+        jobs = attempt_jobs(api, run, attempt)
+        name = 'recover_morning / market_data' if backup else 'market_data'
+        yield run, attempt, jobs, assigned_market_job(jobs, name, day)
+
+
+def collection_attempted(job):
+    return any(step['name'] == 'Install market collectors' and step.get('conclusion') not in (None, 'skipped')
+               for step in job.get('steps', ()))
+
+
+def daily_market_jobs(api, workflow, now, *, backup=False, require_collection=True):
+    for run, _, _, job in daily_market_attempts(api, workflow, now, backup=backup):
+        if job and (not backup or not require_collection or collection_attempted(job)):
             yield run, job
 
 
-def verified_market_release(jobs, local_day):
-    return any(job['name'] in ('deploy_market / deploy', 'recover_morning / deploy_market / deploy')
+def verified_market_release(jobs, local_day, *, morning_forecast=False):
+    deployments = {'deploy_market / deploy', 'recover_morning / deploy_market / deploy', 'recover_morning / deploy / deploy'}
+    if morning_forecast:
+        deployments.add('deploy / deploy')
+    return any(job['name'] in deployments
                and job.get('conclusion') == 'success'
                and job.get('completed_at') and local_clock(job['completed_at']).date() == local_day
                and any(step['name'] == 'Verify public market feeds and Android SQLite'
                        and step.get('conclusion') == 'success' for step in job.get('steps', ()))
                for job in jobs)
+
+
+def primary_market_verified(api, run, attempt, jobs, day):
+    # A rerun of failed jobs may omit a successful market job or retry just the deploy.
+    if verified_market_release(jobs, day):
+        return True
+    original = jobs if attempt == 1 else None
+    morning = run['event'] == 'schedule'
+    if not morning:
+        # Only morning dispatches run market_data; other manual modes reuse the final deploy job.
+        if original is None:
+            original = attempt_jobs(api, run, 1)
+        morning = assigned_market_job(original, 'market_data', day) is not None
+    if morning and verified_market_release(jobs, day, morning_forecast=True):
+        return True
+    for other in range(run['run_attempt'], 0, -1):
+        if other != attempt:
+            prior = original if other == 1 and original is not None else attempt_jobs(api, run, other)
+            if verified_market_release(prior, day, morning_forecast=morning):
+                return True
+    return False
 
 
 def supplemental_window_closed(now, slot):
@@ -275,42 +312,70 @@ def backup_decision(now, repository, get_live, api, run_id, attempt, *, slot=STA
     if local.time() < scheduled_time:
         return {**result, 'reason': f'before_{scheduled_time:%H%M}_kst'}
     published_run = None
-    for run, job in daily_market_jobs(api, 'premarket-research-forecast.yml', now):
-        line = (f"Morning run {run['id']} · {run['event']} · market_data "
-                f"{local_clock(job['started_at']):%F %T} KST · {job['conclusion'] or job['status']} · "
-                f"workflow {run.get('conclusion') or run['status']}")
-        print(line)
-        if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
-            with Path(summary).open('a') as stream:
-                stream.write(line + '\n\n')
-        if run['status'] != 'completed':
-            return {**result, 'reason': 'morning_run_active', 'related_run_id': str(run['id'])}
-        if (published_run is None and local.time() >= MORNING_DEADLINE and job['conclusion'] == 'success'
-                and verified_market_release(attempt_jobs(api, run, run['run_attempt']), local.date())):
+    for run, number, jobs, job in daily_market_attempts(api, 'premarket-research-forecast.yml', now):
+        if job:
+            line = (f"Morning run {run['id']} · {run['event']} · market_data "
+                    f"{local_clock(job['started_at']):%F %T} KST · {job['conclusion'] or job['status']} · "
+                    f"workflow {run.get('conclusion') or run['status']}")
+            print(line)
+            if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+                with Path(summary).open('a') as stream:
+                    stream.write(line + '\n\n')
+            if run['status'] != 'completed':
+                return {**result, 'reason': 'morning_run_active', 'related_run_id': str(run['id'])}
+        if (published_run is None and local.time() >= MORNING_DEADLINE
+                and primary_market_verified(api, run, number, jobs, local.date())):
             published_run = str(run['id'])
     decision = decide(now, repository, get_live, morning_is_public=morning_is_public)
-    if decision['action'] != 'run':
+    audit_market = slot == AUDIT_SLOT and local.time() >= scheduled_time
+    if decision['action'] == 'deploy' or (decision['action'] == 'skip' and not audit_market):
         return decision
     if supplemental_window_closed(now, slot):
         return {**result, 'reason': 'supplemental_collection_window_closed'}
     recoveries = 0
-    for run, job in daily_market_jobs(api, 'margin-credit.yml', now, backup=True):
+    for run, _, jobs, job in daily_market_attempts(api, 'margin-credit.yml', now, backup=True):
         related = str(run['id'])
         if related == run_id:
+            continue
+        if published_run is None and local.time() >= MORNING_DEADLINE and verified_market_release(jobs, local.date()):
+            published_run = related
+        if not job or not collection_attempted(job):
             continue
         if run['status'] != 'completed':
             return {**result, 'reason': 'morning_run_active', 'related_run_id': related}
         if local_clock(job['started_at']).time() < MORNING_DEADLINE:
             recoveries += 1
-        if (published_run is None and local.time() >= MORNING_DEADLINE and job['conclusion'] == 'success'
-                and verified_market_release(attempt_jobs(api, run, 1), local.date())):
-            published_run = related
     if published_run is not None:
         return {**result, 'reason': 'market_already_verified_after_forecast_deadline',
                 'related_run_id': published_run}
+    if audit_market and decision['action'] == 'skip':
+        return {**result, 'action': 'run', 'reason': 'audit_market_verification_missing'}
     if local.time() < MORNING_DEADLINE and recoveries >= MAX_RECOVERY_ATTEMPTS:
         return {**result, 'reason': 'automatic_recovery_limit'}
     return decision
+
+
+def audit_evidence(api, now, run_id):
+    """Read original runner starts and same-day market verification independently of the forecast."""
+    day = now.astimezone(KST).date()
+    primary = []
+    preopen_recoveries = 0
+    failed_recovery = False
+    verified = False
+    failed = {'failure', 'timed_out', 'cancelled', 'startup_failure'}
+    for run, number, jobs, market in daily_market_attempts(api, 'premarket-research-forecast.yml', now, original=True):
+        if run['event'] == 'schedule':
+            primary.append({**run, 'market_started_at': market['started_at'] if market else None})
+        verified = verified or primary_market_verified(api, run, number, jobs, day)
+    for run, _, jobs, market in daily_market_attempts(api, 'margin-credit.yml', now, backup=True):
+        verified = verified or verified_market_release(jobs, day)
+        if not market or str(run['id']) == run_id:
+            continue
+        if local_clock(market['started_at']).time() < MORNING_DEADLINE:
+            preopen_recoveries += 1
+            failed_recovery |= any(job['name'].startswith('recover_morning / ')
+                                   and job.get('conclusion') in failed for job in jobs)
+    return primary, preopen_recoveries, failed_recovery, verified
 
 
 def audit_reason(day, receipt, action, operational, scheduled_runs, failed_recovery=False):
@@ -326,11 +391,18 @@ def audit_reason(day, receipt, action, operational, scheduled_runs, failed_recov
             return 'runner_failed'
         if reason in ('korean_model_a_incomplete', 'korean_cpu_forecasts_incomplete'):
             return 'models_not_ready'
-    if failed_recovery or any(run.get('conclusion') in ('failure', 'timed_out', 'cancelled', 'startup_failure')
-                              for run in scheduled_runs):
+    if failed_recovery:
         return 'runner_failed'
     if not scheduled_runs:
         return 'primary_schedule_missing'
+    early_triggers = [run for run in scheduled_runs if local_clock(run['created_at']).time() < MORNING_DEADLINE]
+    if not early_triggers:
+        return 'primary_trigger_after_forecast_deadline'
+    if all(run.get('market_started_at') and local_clock(run['market_started_at']).time() >= MORNING_DEADLINE
+           for run in early_triggers):
+        return 'primary_runner_after_forecast_deadline'
+    if any(run.get('conclusion') in ('failure', 'timed_out', 'cancelled', 'startup_failure') for run in early_triggers):
+        return 'runner_failed'
     return 'forecast_deadline_passed'
 
 
@@ -355,7 +427,7 @@ def main():
     def get_live():
         return live_revision(pages_url())
 
-    def public_morning(day):
+    def public_morning(day, *, allow_previous=False):
         base = pages_url()
 
         def read(name):
@@ -368,7 +440,7 @@ def main():
                     return b''
                 raise
 
-        return verified_public_morning(day, repository, read)
+        return verified_public_morning(day, repository, read, allow_previous=allow_previous)
 
     def api(path):
         return read_json(f'https://api.github.com/repos/{repository}/{path}',
@@ -380,45 +452,43 @@ def main():
     external_date = os.environ.get('RECOVERY_DATE', '')
     external_slot = os.environ.get('RECOVERY_SLOT', '')
     external = bool(external_date or external_slot)
-    verify_live = public_morning if external else None
     slot = external_slot or BACKUP_SLOTS.get(schedule, STANDARD_BACKUP_SLOT)
+    verify_live = public_morning if external or slot == AUDIT_SLOT else None
     run_id = os.environ.get('GITHUB_RUN_ID', '')
     attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '1')
     day = now.astimezone(KST).date().isoformat()
     if args.audit:
         scheduled_audit = (
             not external and os.environ.get('GITHUB_EVENT_NAME') == 'schedule'
-            and schedule == AUDIT_SCHEDULE and run_id
-            and local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() == day
+            and schedule == AUDIT_SCHEDULE
         )
         external_audit = valid_external_request(external_date, external_slot, day) and slot == AUDIT_SLOT
-        if not (scheduled_audit or external_audit) or now.astimezone(KST).time() < clock_time.fromisoformat(AUDIT_SLOT):
+        if (not (scheduled_audit or external_audit) or not run_id
+                or now.astimezone(KST).time() < clock_time.fromisoformat(AUDIT_SLOT)
+                or local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day):
             raise SystemExit('Invalid or stale morning recovery audit')
-        receipt = public_morning(day)
+        receipt = public_morning(day, allow_previous=True)
         operational = json.loads(Path(STATUS).read_text())
-        scheduled_runs = list(daily_runs(api, 'premarket-research-forecast.yml', now, event='schedule'))
-        previous_recoveries = [
-            (run, job) for run, job in daily_market_jobs(api, 'margin-credit.yml', now, backup=True,
-                                                         require_collection=False)
-            if str(run['id']) != run_id
-        ]
+        primary, preopen_recoveries, failed_recovery, verified = audit_evidence(api, now, run_id)
         market = os.environ.get('MARKET_RECOVERY_RESULT') or 'skipped'
-        failed_recovery = market == 'failure' or any(
-            item.get('conclusion') in ('failure', 'timed_out', 'cancelled', 'startup_failure')
-            for run, job in previous_recoveries for item in (run, job)
-        )
-        reason = audit_reason(day, receipt, os.environ.get('RECOVERY_ACTION'), operational, scheduled_runs,
-                              failed_recovery)
-        if os.environ.get('RECOVERY_REASON') == 'market_already_verified_after_forecast_deadline':
-            market = 'already_verified'
-        report = (f'{day} KST · morning forecast {reason} · '
-                  f'{len(scheduled_runs)} primary schedule record(s) · '
-                  f'{len(previous_recoveries)} previous recovery runner(s) · market recovery {market}')
+        reason = audit_reason(day, receipt, os.environ.get('RECOVERY_ACTION'), operational, primary, failed_recovery)
+        verified |= os.environ.get('RECOVERY_REASON') == 'market_already_verified_after_forecast_deadline'
+        lines = [f'{day} KST · morning forecast {reason} · last verified public forecast '
+                 f"{receipt.get('kst_date') or 'unavailable'}",
+                 f"Market data · market deployment {'verified' if verified else 'unverified'} · recovery job {market}",
+                 f'Primary schedule {day} 07:30 KST · {len(primary)} schedule record(s) · '
+                 f'pre-open recovery runner starts {preopen_recoveries}']
+        for run in sorted(primary, key=lambda item: item['created_at']):
+            started = run['market_started_at']
+            runner_clock = local_clock(started).strftime('%F %T KST') if started else 'no assigned runner recorded'
+            lines.append(f"Run {run['id']} · created {local_clock(run['created_at']):%F %T} KST · "
+                         f"market_data started {runner_clock}")
+        report = '\n\n'.join(lines)
         if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
             with Path(summary).open('a') as stream:
                 stream.write(report + '\n')
         print(report)
-        if reason != 'published':
+        if reason != 'published' or not verified:
             raise SystemExit(1)
         return
     if external and not valid_external_request(external_date, external_slot, day):
@@ -429,6 +499,11 @@ def main():
             (trigger == 'backup' and attempt != '1')
             or local_clock(api(f'actions/runs/{run_id}')['created_at']).date().isoformat() != day):
         result = {'action': 'skip', 'revision': '', 'kst_date': day, 'reason': 'stale_schedule_or_backup_rerun'}
+    elif trigger == 'backup' and os.environ.get('AUDIT_MARKET_ONLY') == 'true':
+        # The caller retains the publication lock while this job collects the missing market data.
+        due = slot == AUDIT_SLOT and now.astimezone(KST).time() >= clock_time.fromisoformat(AUDIT_SLOT)
+        result = {'action': 'run' if due else 'skip', 'revision': '', 'kst_date': day,
+                  'reason': 'audit_market_verification_missing' if due else 'outside_audit_slot'}
     else:
         result = decide(now, repository, get_live, morning_is_public=verify_live)
     if trigger == 'backup' and result['action'] == 'run' and supplemental_window_closed(datetime.now(UTC), slot):

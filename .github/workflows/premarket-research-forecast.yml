@@ -12,6 +12,9 @@ on:
       recovery:
         type: boolean
         required: true
+      market_only:
+        type: boolean
+        default: false
       recovery_date:
         type: string
         default: ''
@@ -75,6 +78,7 @@ jobs:
         id: recovery
         env:
           MORNING_TRIGGER: ${{ inputs.recovery && 'backup' || github.event_name == 'workflow_dispatch' && 'manual' || 'primary' }}
+          AUDIT_MARKET_ONLY: ${{ inputs.market_only }}
           RECOVERY_SCHEDULE: ${{ inputs.recovery && github.event.schedule || '' }}
           RECOVERY_DATE: ${{ inputs.recovery && inputs.recovery_date || '' }}
           RECOVERY_SLOT: ${{ inputs.recovery && inputs.recovery_slot || '' }}

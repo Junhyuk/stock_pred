@@ -83,13 +83,14 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     check, recover = jobs["check_recovery"], jobs["recover_morning"]
     assert check["permissions"] == {"actions": "read", "contents": "read", "pages": "read"}
     assert "45 22 * * *" in check["if"] and "check_morning_recovery" in check["if"]
-    for cron in ("38 22 * * *", "7 23 * * *"):
+    for cron in ("38 22 * * *", "7 23 * * *", "7 0 * * *"):
         assert cron in check["if"] and cron not in jobs["credit"]["if"]
     assert check["steps"][1]["env"]["RECOVERY_SCHEDULE"] == "${{ github.event.schedule }}"
     assert check["steps"][0]["with"]["fetch-depth"] == "0"
     assert check["steps"][1]["run"].endswith("scripts/morning_recovery.py --backup-check")
     assert recover["uses"] == "./.github/workflows/premarket-research-forecast.yml"
     assert recover["with"] == {"mode": "morning", "recovery": "true",
+                               "market_only": "${{ needs.check_recovery.outputs.reason == 'audit_market_verification_missing' }}",
                                "recovery_date": "${{ inputs.recovery_date || '' }}",
                                "recovery_slot": "${{ inputs.recovery_slot || '' }}"}
     assert recover["needs"] == "check_recovery"
@@ -97,6 +98,7 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     assert all(f"outputs.action == '{action}'" in recover["if"] for action in ("run", "deploy"))
     assert "inputs.recovery && format(" in morning["concurrency"]["group"]
     market_recovery = next(step for step in morning["jobs"]["market_data"]["steps"] if step.get("id") == "recovery")
+    assert market_recovery["env"]["AUDIT_MARKET_ONLY"] == "${{ inputs.market_only }}"
     assert market_recovery["env"]["RECOVERY_SCHEDULE"] == "${{ inputs.recovery && github.event.schedule || '' }}"
     assert jobs["credit"]["needs"] == "recover_morning" and "!cancelled()" in jobs["credit"]["if"]
     assert "!inputs.check_morning_recovery" in jobs["credit"]["if"]
@@ -109,7 +111,6 @@ def test_recovery_runs_under_one_lock_then_rechecks_credit_even_after_failure():
     assert "inputs.recovery_slot == '09:07'" in audit["if"]
     assert {"cron": "7 0 * * *"} in credit["on"]["schedule"]
     assert "github.event.schedule == '7 0 * * *'" in audit["if"]
-    assert "7 0 * * *" not in check["if"]
     assert audit["steps"][-1]["env"]["RECOVERY_SCHEDULE"] == "${{ github.event.schedule }}"
     assert audit["steps"][-1]["run"].endswith("morning_recovery.py --audit")
     assert morning["jobs"]["deploy"]["with"]["require_morning_complete"] == "${{ inputs.recovery == true }}"

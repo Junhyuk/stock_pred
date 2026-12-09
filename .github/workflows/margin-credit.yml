@@ -34,7 +34,7 @@ jobs:
   check_recovery:
     if: >-
       github.ref == 'refs/heads/master' &&
-      (contains(fromJSON('["38 22 * * *", "45 22 * * *", "7 23 * * *"]'), github.event.schedule)
+      (contains(fromJSON('["38 22 * * *", "45 22 * * *", "7 23 * * *", "7 0 * * *"]'), github.event.schedule)
       || inputs.check_morning_recovery || inputs.recovery_date != '' || inputs.recovery_slot != '')
     runs-on: ubuntu-latest
     timeout-minutes: 4
@@ -78,6 +78,7 @@ jobs:
     with:
       mode: morning
       recovery: true
+      market_only: ${{ needs.check_recovery.outputs.reason == 'audit_market_verification_missing' }}
       recovery_date: ${{ inputs.recovery_date || '' }}
       recovery_slot: ${{ inputs.recovery_slot || '' }}
 

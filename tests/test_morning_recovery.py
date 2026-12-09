@@ -625,7 +625,7 @@ def test_native_audit_reports_missing_forecast_after_the_cutoff(monkeypatch, cap
     monkeypatch.setenv('RECOVERY_DATE', '')
     monkeypatch.setenv('RECOVERY_SLOT', '')
     monkeypatch.setenv('GH_TOKEN', 'unit-test')
-    monkeypatch.setattr(recovery, 'verified_public_morning', lambda *_: {})
+    monkeypatch.setattr(recovery, 'verified_public_morning', lambda *_, **__: {})
     api, _ = actions_fixture(created_at=checked.isoformat())
     monkeypatch.setattr(recovery, 'read_json', lambda url, **kwargs: api(url.split(f'{REPO}/', 1)[1]))
 
@@ -634,3 +634,216 @@ def test_native_audit_reports_missing_forecast_after_the_cutoff(monkeypatch, cap
     assert result.value.code == 1
     assert 'primary_schedule_missing' in capsys.readouterr().out
     assert 'primary_schedule_missing' in actions_files[0].read_text()
+
+
+@pytest.mark.parametrize(('when', 'action', 'reason'), [
+    ('09:06:59', 'skip', 'before_0907_kst'),
+    ('09:07:00', 'run', None),
+    ('19:55:00', 'run', None),
+])
+def test_native_market_only_recovery_waits_for_audit_slot(commit, monkeypatch, actions_files, when, action, reason):
+    now = datetime.fromisoformat(f'{DAY}T{when}+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = now.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py', '--backup-check'])
+    monkeypatch.setenv('MORNING_TRIGGER', 'backup')
+    monkeypatch.setenv('RECOVERY_SCHEDULE', '7 0 * * *')
+    monkeypatch.setenv('GITHUB_REPOSITORY', REPO)
+    monkeypatch.setenv('GITHUB_RUN_ID', '42')
+    monkeypatch.setenv('GITHUB_RUN_ATTEMPT', '1')
+    monkeypatch.setenv('GH_TOKEN', 'unit-test')
+    api, _ = actions_fixture()
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **_: api(url.split(f'{REPO}/')[1]))
+    recovery.main()
+    summary, outputs = actions_files
+    values = dict(line.split('=', 1) for line in outputs.read_text().splitlines())
+    assert (values['action'], values['forecast_window'], values.get('reason')) == (action, 'closed', reason)
+    assert '09:07 KST' in summary.read_text()
+
+
+@pytest.mark.parametrize(('receipt_day', 'market_verified', 'market_result', 'exit_code'), [
+    ('2026-12-05', True, 'skipped', 1), ('2026-12-05', False, 'failure', 1),
+    ('2026-12-09', False, 'success', 1), ('2026-12-09', True, 'skipped', 0),
+])
+def test_dec09_audit_reports_scheduled_trigger_and_publication_evidence(monkeypatch, actions_files, tmp_path,
+                                                                       receipt_day, market_verified, market_result, exit_code):
+    day = '2026-12-09'
+    checked = datetime.fromisoformat(day + 'T19:55:00+09:00')
+    monkeypatch.chdir(tmp_path)
+    STATUS.parent.mkdir(parents=True)
+    STATUS.write_text('{}')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = checked.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py', '--audit', '--pages-url', 'https://pages.example'])
+    for key, value in {'GITHUB_REPOSITORY': REPO, 'GITHUB_EVENT_NAME': 'schedule', 'GITHUB_RUN_ID': '42',
+                       'RECOVERY_SCHEDULE': '7 0 * * *', 'RECOVERY_DATE': '', 'RECOVERY_SLOT': '',
+                       'GH_TOKEN': 'unit-test', 'MARKET_RECOVERY_RESULT': market_result}.items():
+        monkeypatch.setenv(key, value)
+
+    snapshot = b'{"markets":[]}'
+    receipt = {'schema_version': 1, 'complete': True, 'kst_date': receipt_day,
+               'checked_at': receipt_day + 'T07:48:21+09:00', 'run_url': f'https://github.com/{REPO}/actions/runs/101',
+               'payload_checksums': dict.fromkeys(recovery.MORNING_PAYLOADS, hashlib.sha256(snapshot).hexdigest())}
+    def fetch(request, timeout):
+        return io.BytesIO(json.dumps(receipt).encode() if '/stock-radar-morning-v1.json?' in request.full_url else snapshot)
+
+    monkeypatch.setattr(recovery, 'urlopen', fetch)
+    primary = runner(11, created_at=day + 'T15:58:09+09:00', started_at=day + 'T15:58:12+09:00', attempt=2)
+    if market_verified:
+        primary[1].append({'name': 'deploy_market / deploy', 'conclusion': 'success',
+                           'completed_at': day + 'T16:05:00+09:00', 'steps': [
+                               {'name': 'Verify public market feeds and Android SQLite', 'conclusion': 'success'}]})
+    manual = runner(12, event='workflow_dispatch', created_at=day + 'T07:32:00+09:00', assigned=False)
+    backups = [runner(31, name='check_recovery', created_at=day + 'T16:06:00+09:00', started_at=day + 'T16:06:01+09:00'),
+               runner(32, name='recover_morning / market_data', created_at=day + 'T07:40:00+09:00',
+                      started_at=day + 'T07:40:01+09:00', assigned=False, conclusion='skipped')]
+    api, calls = actions_fixture([primary, manual], backups, created_at=checked.isoformat())
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **_: api(url.split(f'{REPO}/')[1]))
+    if exit_code:
+        with pytest.raises(SystemExit) as result:
+            recovery.main()
+        assert result.value.code == exit_code
+    else:
+        recovery.main()
+    report = actions_files[0].read_text()
+    assert ('primary_trigger_after_forecast_deadline' if receipt_day < day else 'morning forecast published') in report
+    assert '07:30 KST' in report and '15:58:09 KST' in report and '15:58:12 KST' in report
+    assert 'pre-open recovery runner starts 0' in report
+    assert ('market deployment verified' if market_verified else 'market deployment unverified') in report
+    assert f'last verified public forecast {receipt_day}' in report
+    assert 'actions/runs/11/attempts/1/jobs?per_page=100' in calls
+
+
+@pytest.mark.parametrize(('created', 'started', 'expected'), [
+    (['07:30:01'], ['09:00:00'], 'primary_runner_after_forecast_deadline'),
+    (['15:58:09', '07:30:01'], ['15:58:12', '07:30:04'], 'forecast_deadline_passed'),
+])
+def test_primary_delay_reason_uses_each_original_run(created, started, expected):
+    runs = [{**runner(i)[0], 'created_at': DAY + 'T' + trigger + '+09:00',
+             'market_started_at': DAY + 'T' + job + '+09:00'}
+            for i, (trigger, job) in enumerate(zip(created, started, strict=True), 1)]
+    assert recovery.audit_reason(DAY, {}, 'run', {}, runs) == expected
+
+
+@pytest.mark.parametrize(('receipt_day', 'checked_day', 'snapshot_bytes', 'expected'), [
+    ('2026-12-02', '2026-12-02', b'archived B', '2026-12-02'),
+    ('2026-12-02', '2026-12-03', b'archived B', None),
+    ('2026-12-02', '2026-12-02', b'other archive', None),
+    ('2026-12-04', '2026-12-04', b'archived B', None),
+    (DAY, DAY, b'archived B', DAY),
+])
+def test_audit_checks_prior_receipt_on_its_actual_kst_day(receipt_day, checked_day, snapshot_bytes, expected):
+    receipt = {'schema_version': 1, 'complete': True, 'kst_date': receipt_day,
+               'checked_at': checked_day + 'T07:48:21+09:00', 'run_url': f'https://github.com/{REPO}/actions/runs/101',
+               'payload_checksums': dict.fromkeys(recovery.MORNING_PAYLOADS, hashlib.sha256(b'archived B').hexdigest())}
+    def read(name):
+        return json.dumps(receipt).encode() if name == recovery.MORNING_RECEIPT_FILE else snapshot_bytes
+
+    historical = recovery.verified_public_morning(DAY, REPO, read, allow_previous=True)
+    assert historical.get('kst_date') == expected
+    assert bool(recovery.verified_public_morning(DAY, REPO, read)) is (expected == DAY)
+    assert (recovery.audit_reason(DAY, historical, 'run', {}, []) == 'published') is (expected == DAY)
+
+
+@pytest.mark.parametrize('verified_attempt', [1, 2, 3, None])
+def test_late_audit_finds_market_verification_across_partial_primary_reruns(commit, verified_attempt):
+    run, original = runner(11, attempt=3)
+    api, _ = actions_fixture(primary_jobs=[(run, original)])
+    verified_deploy = {'name': 'deploy_market / deploy', 'conclusion': 'success', 'completed_at': CHECKED,
+                       'steps': [{'name': 'Verify public market feeds and Android SQLite', 'conclusion': 'success'}]}
+    def attempts(path):
+        if path.startswith('actions/runs/11/attempts/'):
+            number = int(path.split('/')[4])
+            return {'jobs': (original if number == 1 else []) + ([verified_deploy] if number == verified_attempt else [])}
+        return api(path)
+
+    late = datetime.fromisoformat(f'{DAY}T09:07:00+09:00')
+    decision = recovery.backup_decision(late, REPO, undecided, attempts, '42', '1', slot='09:07')
+    assert decision['action'] == ('skip' if verified_attempt else 'run')
+    if verified_attempt:
+        assert decision['reason'] == 'market_already_verified_after_forecast_deadline'
+    _, _, _, market_verified = recovery.audit_evidence(attempts, late, '42')
+    assert market_verified is bool(verified_attempt)
+
+
+def test_preopen_recovery_starts_count_real_first_attempts_and_ignore_late_and_skipped_jobs():
+    def backup(i, time, **options):
+        return runner(i, name='recover_morning / market_data', started_at=f'{DAY}T{time}+09:00', **options)
+    backups = [backup(31, '07:58:00', event='workflow_dispatch', attempt=2), backup(32, '08:07:30'),
+               backup(33, '08:20:00', assigned=False, conclusion='skipped'), backup(34, '09:00:00'),
+               runner(35, name='check_recovery')]
+    checked = datetime.fromisoformat(f'{DAY}T09:07:05+09:00')
+    api, _ = actions_fixture(primary_jobs=[runner(11, event='workflow_dispatch')], backup_jobs=backups)
+    primary, starts, failed, verified = recovery.audit_evidence(api, checked, '42')
+    assert (primary, starts, failed, verified) == ([], 2, False, False)
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('primary', 'skip'), ('repaired', 'skip'), ('manual_daily', 'run'), ('no_verify_step', 'run'), ('missing', 'run'),
+])
+def test_audit_recovers_market_independently_of_completed_forecast(commit, source, expected):
+    live = commit(SUBJECT, status(), marker=DAY)
+    recover = source == 'repaired'
+    primary, backups = [], []
+    if source != 'missing':
+        run, jobs = runner(19, name='recover_morning / market_data' if recover else 'market_data',
+                           event='workflow_dispatch' if source == 'manual_daily' else 'schedule',
+                           assigned=source != 'manual_daily')
+        jobs[0]['steps'][0]['conclusion'] = 'skipped'  # A forecast redeploy also runs the public market verifier.
+        jobs.append({'name': 'recover_morning / deploy / deploy' if recover else 'deploy / deploy',
+                     'completed_at': CHECKED, 'conclusion': 'success', 'steps': [
+                         {'name': 'Verify public market feeds and Android SQLite',
+                          'conclusion': 'skipped' if source == 'no_verify_step' else 'success'}]})
+        (backups if recover else primary).append((run, jobs))
+    api, _ = actions_fixture(primary, backups)
+    now = datetime.fromisoformat(f'{DAY}T09:07:00+09:00')
+    result = recovery.backup_decision(now, REPO, lambda: live, api, '42', '1', slot='09:07',
+                                      morning_is_public=lambda day: True)
+    assert result['action'] == expected
+    if expected == 'run':
+        assert result['reason'] == 'audit_market_verification_missing'
+    assert recovery.audit_evidence(api, now, '42')[-1] is (expected == 'skip')
+
+
+@pytest.mark.parametrize(('slot', 'checked', 'attempt', 'action'), [
+    ('09:07', '09:07:00', '1', 'run'), ('09:07', '09:07:00', '2', 'skip'),
+    ('09:07', '08:59:59', '1', 'skip'), ('08:17', '10:00:00', '1', 'skip'),
+])
+def test_inner_market_only_recovery_respects_actual_clock_and_rerun(commit, monkeypatch, actions_files, slot,
+                                                                    checked, attempt, action):
+    live = commit(SUBJECT, status(), marker=DAY)
+    now = datetime.fromisoformat(f'{DAY}T{checked}+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = now.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py', '--pages-url', 'https://pages.example'])
+    for key, value in {'GITHUB_REPOSITORY': REPO, 'GITHUB_RUN_ID': '42', 'GITHUB_RUN_ATTEMPT': attempt,
+                       'MORNING_TRIGGER': 'backup', 'AUDIT_MARKET_ONLY': 'true', 'GH_TOKEN': 'unit-test',
+                       'RECOVERY_DATE': DAY, 'RECOVERY_SLOT': slot}.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(recovery, 'verified_public_morning', lambda *_, **__: {'kst_date': DAY})
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **_: {'revision': live, 'created_at': now.isoformat()})
+    recovery.main()
+    values = dict(line.split('=', 1) for line in actions_files[1].read_text().splitlines())
+    assert values['action'] == action
+    if action == 'run':
+        assert values['forecast_window'] == 'closed'
+
+
+def test_external_audit_rejects_prior_day_run_with_current_date_input(monkeypatch, tmp_path):
+    checked = datetime.fromisoformat(f'{DAY}T09:07:01+09:00')
+    clock = Mock(wraps=datetime)
+    clock.now.side_effect = checked.astimezone
+    monkeypatch.setattr(recovery, 'datetime', clock)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr('sys.argv', ['morning_recovery.py', '--audit'])
+    for key, value in {'GITHUB_REPOSITORY': REPO, 'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_RUN_ID': '42',
+                       'RECOVERY_SCHEDULE': '', 'RECOVERY_DATE': DAY, 'RECOVERY_SLOT': '09:07',
+                       'GH_TOKEN': 'unit-test'}.items():
+        monkeypatch.setenv(key, value)
+    api, _ = actions_fixture(created_at='2026-12-02T07:30:00+09:00')
+    monkeypatch.setattr(recovery, 'read_json', lambda url, **_: api(url.split(f'{REPO}/')[1]))
+    with pytest.raises(SystemExit, match='Invalid or stale'):
+        recovery.main()
