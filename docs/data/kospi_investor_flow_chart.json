@@ -4,9 +4,9 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-12-09T22:37:29.132932+00:00",
+  "snapshot_received_at": "2026-12-10T22:38:19.253261+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-10",
+  "window_start": "2024-12-11",
   "window_label": "2년",
   "average_sessions": 20,
   "provisional_dates": [],
@@ -14,12 +14,6 @@
   "markets": {
     "KOSPI": {
       "sessions": [
-        {
-          "date": "2024-12-10",
-          "foreign_eok": -1066.7,
-          "institution_eok": 4596.0,
-          "personal_eok": -4209.8
-        },
         {
           "date": "2024-12-11",
           "foreign_eok": -1412.9,
@@ -2929,17 +2923,17 @@
           "foreign_eok": -9306.5,
           "institution_eok": -3591.6,
           "personal_eok": 3409.1
+        },
+        {
+          "date": "2026-12-10",
+          "foreign_eok": -5428.9,
+          "institution_eok": 1575.0,
+          "personal_eok": -5682.4
         }
       ]
     },
     "KOSDAQ": {
       "sessions": [
-        {
-          "date": "2024-12-10",
-          "foreign_eok": 2915.8,
-          "institution_eok": 1180.0,
-          "personal_eok": -4145.0
-        },
         {
           "date": "2024-12-11",
           "foreign_eok": -678.0,
@@ -5849,6 +5843,12 @@
           "foreign_eok": -1227.3,
           "institution_eok": 795.4,
           "personal_eok": 604.4
+        },
+        {
+          "date": "2026-12-10",
+          "foreign_eok": 415.7,
+          "institution_eok": 441.2,
+          "personal_eok": -686.9
         }
       ]
     }
