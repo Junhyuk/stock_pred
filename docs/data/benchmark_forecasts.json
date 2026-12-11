@@ -1,21 +1,21 @@
 {
-  "asof_date": "2026-12-10",
+  "asof_date": "2026-12-11",
   "c_trigger": {
     "moves": {
-      "KOSDAQ": 0.012627133847618785,
-      "KOSPI": 0.017147321360684906
+      "KOSDAQ": -0.035296682929488406,
+      "KOSPI": -0.053590950628750404
     },
-    "status": "not_triggered"
+    "status": "triggered"
   },
-  "cutoff": "2026-12-10T22:39:46.280138+00:00",
-  "issue_kind": "final",
-  "issued_at": "2026-12-10T22:39:49.363346+00:00",
+  "cutoff": "2026-12-11T22:38:25.376486+00:00",
+  "issue_kind": "preliminary",
+  "issued_at": "2026-12-11T22:38:26.916617+00:00",
   "markets": {
     "KOSDAQ150": {
-      "asof_date": "2026-12-10",
+      "asof_date": "2026-12-11",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-10T22:39:46.280138+00:00",
+      "cutoff": "2026-12-11T22:38:25.376486+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -28,7 +28,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         },
@@ -38,7 +38,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         },
@@ -54,8 +54,8 @@
         }
       },
       "history": {
-        "count": 1231,
-        "end": "2026-12-09",
+        "count": 1232,
+        "end": "2026-12-10",
         "start": "2021-11-29"
       },
       "models": {
@@ -68,20 +68,20 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "broad_trigger_not_met",
-          "status": "not_triggered"
+          "reason": "derived_publication_unavailable",
+          "status": "not_ready"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-11"
+      "target_date": "2026-12-14"
     },
     "KOSPI200": {
-      "asof_date": "2026-12-10",
+      "asof_date": "2026-12-11",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-10T22:39:46.280138+00:00",
+      "cutoff": "2026-12-11T22:38:25.376486+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -94,7 +94,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         },
@@ -104,7 +104,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         },
@@ -120,8 +120,8 @@
         }
       },
       "history": {
-        "count": 1231,
-        "end": "2026-12-09",
+        "count": 1232,
+        "end": "2026-12-10",
         "start": "2021-11-29"
       },
       "models": {
@@ -134,16 +134,16 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "broad_trigger_not_met",
-          "status": "not_triggered"
+          "reason": "derived_publication_unavailable",
+          "status": "not_ready"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-11"
+      "target_date": "2026-12-14"
     }
   },
   "schema_version": 1,
-  "target_date": "2026-12-11"
+  "target_date": "2026-12-14"
 }
