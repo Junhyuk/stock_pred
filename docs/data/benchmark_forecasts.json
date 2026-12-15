@@ -7,15 +7,15 @@
     },
     "status": "not_triggered"
   },
-  "cutoff": "2026-12-15T22:38:57.342654+00:00",
+  "cutoff": "2026-12-15T22:56:17.151128+00:00",
   "issue_kind": "final",
-  "issued_at": "2026-12-15T22:38:59.511106+00:00",
+  "issued_at": "2026-12-15T22:56:18.646830+00:00",
   "markets": {
     "KOSDAQ150": {
       "asof_date": "2026-12-15",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-15T22:38:57.342654+00:00",
+      "cutoff": "2026-12-15T22:56:17.151128+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -81,7 +81,7 @@
       "asof_date": "2026-12-15",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-15T22:38:57.342654+00:00",
+      "cutoff": "2026-12-15T22:56:17.151128+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
