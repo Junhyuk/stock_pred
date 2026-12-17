@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-16T23:00:08.996082+00:00",
+  "generated_at": "2026-12-17T22:49:45.582681+00:00",
   "models": [
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
-      "forecast_id": "f898cc743b45cf7691dbb5386ac3be81493c5e1d7e64a523511615d87b41288b",
+      "forecast_id": "c6e098069ff08988cf78513f01abf3ba322fb5099d111c902ff4992bc6a7549d",
       "issue_stage": "morning",
       "key": "A",
       "label": "모델 A",
       "market": "KOSPI",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "unavailable",
       "publication_id": null,
       "rows": [
@@ -17,7 +17,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kospi",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_1d",
@@ -30,7 +30,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kospi",
           "chart_transform": "return5",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_5d",
@@ -43,7 +43,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kospi",
           "chart_transform": "return20",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_20d",
@@ -56,7 +56,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "volatility_5d",
@@ -69,7 +69,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "volatility_20d",
@@ -82,7 +82,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "ma_gap_5d",
@@ -95,7 +95,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "ma_gap_20d",
@@ -105,27 +105,27 @@
           "value": null
         }
       ],
-      "run_id": "2d326fb814d370f281cc26702043df05837a843068c9978b5c3c434ab5d6271c",
+      "run_id": "b6709470c43c0e54770876faf9b8388b340adf68dfdbe12b00df588007732ead",
       "status": "rejected",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     },
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
       "forecast_id": null,
       "issue_stage": "premarket",
       "key": "B",
       "label": "모델 B",
       "market": "KOSPI",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "frozen",
-      "publication_id": "635b018f99d982b75d777b7faec474bb3586f733851ec0b543a2b8f246dff75f",
+      "publication_id": "7130a30ee25d15a79c45ee6fa0da5b065df06a558cf22d6227798132d89307d6",
       "rows": [
         {
           "availability": "observed_in_forecast",
           "chart_series_key": "kospi",
           "chart_transform": "level",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "예측 게시물에 기록된 종가",
           "heads": [
             "close"
@@ -134,13 +134,13 @@
           "label": "기준 종가",
           "reason": null,
           "unit": "index",
-          "value": 5039.69
+          "value": 5153.66
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kospi",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -150,13 +150,13 @@
           "label": "1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.005918116422224173
+          "value": 0.02261448620847717
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kospi",
           "chart_transform": "return5",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -166,13 +166,13 @@
           "label": "5일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": -0.0420442967716429
+          "value": -0.03689528675466125
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kospi",
           "chart_transform": "volatility20_daily",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -183,13 +183,13 @@
           "label": "20일 일간 수익률 변동성",
           "reason": null,
           "unit": "ratio",
-          "value": 0.036519000992072566
+          "value": 0.036740309381786074
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "sp500",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -199,13 +199,13 @@
           "label": "S&P 500 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.011695159998657001
+          "value": 0.031906719888291635
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "nasdaq",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -215,13 +215,13 @@
           "label": "Nasdaq 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.014804119288032824
+          "value": 0.041438804840828514
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "sox",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -231,13 +231,13 @@
           "label": "SOX 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.059924432890417156
+          "value": 0.08645790515036889
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "ewy",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -247,13 +247,13 @@
           "label": "EWY 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.03528326429131967
+          "value": 0.04249979803998727
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "koru",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close"
@@ -262,30 +262,30 @@
           "label": "KORU 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.10815605460191402
+          "value": 0.124800033569336
         }
       ],
-      "run_id": "49921498216",
+      "run_id": "50173551547",
       "status": "ready",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     },
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
       "forecast_id": null,
       "issue_stage": "premarket",
       "key": "C",
       "label": "모델 C",
       "market": "KOSPI",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "unavailable",
-      "publication_id": "635b018f99d982b75d777b7faec474bb3586f733851ec0b543a2b8f246dff75f",
+      "publication_id": "7130a30ee25d15a79c45ee6fa0da5b065df06a558cf22d6227798132d89307d6",
       "rows": [
         {
           "availability": "observed_in_forecast",
           "chart_series_key": "kospi",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "게시된 급변 발동 수익률",
           "heads": [
             "trigger"
@@ -294,22 +294,22 @@
           "label": "급변 발동 기준 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.005918116422224174
+          "value": 0.02261448620847711
         }
       ],
-      "run_id": "49921498216",
+      "run_id": "50173551547",
       "status": "not_triggered",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     },
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
-      "forecast_id": "f2d1050ef53aa221f2bb5e44e72ce40b3c4a12353e3fe285e94c5243cc1d3fed",
+      "forecast_id": "f887dbcb2c760c507e131c5bd2dcf62471e1b0218f95fd30bf89c38e8263df5b",
       "issue_stage": "morning",
       "key": "A",
       "label": "모델 A",
       "market": "KOSDAQ",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "unavailable",
       "publication_id": null,
       "rows": [
@@ -317,7 +317,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kosdaq",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_1d",
@@ -330,7 +330,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kosdaq",
           "chart_transform": "return5",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_5d",
@@ -343,7 +343,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": "kosdaq",
           "chart_transform": "return20",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "return_20d",
@@ -356,7 +356,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "volatility_5d",
@@ -369,7 +369,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "volatility_20d",
@@ -382,7 +382,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "ma_gap_5d",
@@ -395,7 +395,7 @@
           "availability": "selected_not_ready",
           "chart_series_key": null,
           "chart_transform": null,
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": null,
           "heads": [],
           "key": "ma_gap_20d",
@@ -405,27 +405,27 @@
           "value": null
         }
       ],
-      "run_id": "2d326fb814d370f281cc26702043df05837a843068c9978b5c3c434ab5d6271c",
+      "run_id": "b6709470c43c0e54770876faf9b8388b340adf68dfdbe12b00df588007732ead",
       "status": "rejected",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     },
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
       "forecast_id": null,
       "issue_stage": "premarket",
       "key": "B",
       "label": "모델 B",
       "market": "KOSDAQ",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "frozen",
-      "publication_id": "635b018f99d982b75d777b7faec474bb3586f733851ec0b543a2b8f246dff75f",
+      "publication_id": "7130a30ee25d15a79c45ee6fa0da5b065df06a558cf22d6227798132d89307d6",
       "rows": [
         {
           "availability": "observed_in_forecast",
           "chart_series_key": "kosdaq",
           "chart_transform": "level",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "예측 게시물에 기록된 종가",
           "heads": [
             "close"
@@ -434,13 +434,13 @@
           "label": "기준 종가",
           "reason": null,
           "unit": "index",
-          "value": 732.52
+          "value": 743.46
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kosdaq",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -450,13 +450,13 @@
           "label": "1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": -0.01080321935936912
+          "value": 0.014934745808988126
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kosdaq",
           "chart_transform": "return5",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -466,13 +466,13 @@
           "label": "5일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.010888315416143435
+          "value": 0.01319196489411012
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "kosdaq",
           "chart_transform": "volatility20_daily",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "동결된 종가에서 모델 입력 함수를 적용한 값",
           "heads": [
             "close",
@@ -483,13 +483,13 @@
           "label": "20일 일간 수익률 변동성",
           "reason": null,
           "unit": "ratio",
-          "value": 0.03558952087785384
+          "value": 0.03507528451560627
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "sp500",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -499,13 +499,13 @@
           "label": "S&P 500 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.011695159998657001
+          "value": 0.031906719888291635
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "nasdaq",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -515,13 +515,13 @@
           "label": "Nasdaq 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.014804119288032824
+          "value": 0.041438804840828514
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "sox",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -531,13 +531,13 @@
           "label": "SOX 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.059924432890417156
+          "value": 0.08645790515036889
         },
         {
           "availability": "reconstructed",
           "chart_series_key": "ewy",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "컷오프 이전 확정 미국 거래일 종가 / 직전 거래일 종가 - 1",
           "heads": [
             "close",
@@ -547,30 +547,30 @@
           "label": "EWY 1일 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": 0.03528326429131967
+          "value": 0.04249979803998727
         }
       ],
-      "run_id": "49921498216",
+      "run_id": "50173551547",
       "status": "ready",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     },
     {
-      "asof_date": "2026-12-16",
+      "asof_date": "2026-12-17",
       "carried_forward": false,
       "forecast_id": null,
       "issue_stage": "premarket",
       "key": "C",
       "label": "모델 C",
       "market": "KOSDAQ",
-      "prediction_cutoff": "2026-12-16T22:39:13.857076+00:00",
+      "prediction_cutoff": "2026-12-17T22:38:40.491036+00:00",
       "provenance": "unavailable",
-      "publication_id": "635b018f99d982b75d777b7faec474bb3586f733851ec0b543a2b8f246dff75f",
+      "publication_id": "7130a30ee25d15a79c45ee6fa0da5b065df06a558cf22d6227798132d89307d6",
       "rows": [
         {
           "availability": "observed_in_forecast",
           "chart_series_key": "kosdaq",
           "chart_transform": "return1",
-          "date": "2026-12-16",
+          "date": "2026-12-17",
           "derivation": "게시된 급변 발동 수익률",
           "heads": [
             "trigger"
@@ -579,12 +579,12 @@
           "label": "급변 발동 기준 수익률",
           "reason": null,
           "unit": "ratio",
-          "value": -0.010803219359369093
+          "value": 0.01493474580898815
         }
       ],
-      "run_id": "49921498216",
+      "run_id": "50173551547",
       "status": "not_triggered",
-      "target_date": "2026-12-17"
+      "target_date": "2026-12-18"
     }
   ],
   "schema_version": "market_chart_model_inputs_v1"
