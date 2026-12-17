@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-17T22:33:17.702102+00:00",
+  "received_at": "2026-12-17T22:52:52.247849+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -96,9 +96,9 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1339.91,
-      "display": "1,339.91원",
-      "change_pct": -1.0845,
+      "value": 1339.87,
+      "display": "1,339.87원",
+      "change_pct": -1.0874,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
@@ -106,9 +106,9 @@
     {
       "id": "dxy",
       "label": "달러 인덱스",
-      "value": 106.087,
-      "display": "106.09",
-      "change_pct": -0.498,
+      "value": 106.057,
+      "display": "106.06",
+      "change_pct": -0.526,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 45634.45,
-      "display": "45,634.45달러",
-      "change_pct": 4.056,
+      "value": 45763.34,
+      "display": "45,763.34달러",
+      "change_pct": 4.35,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1475.27,
-      "display": "1,475.27달러",
-      "change_pct": 8.9902,
+      "value": 1474.92,
+      "display": "1,474.92달러",
+      "change_pct": 8.9644,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -178,7 +178,7 @@
       "label": "금 선물",
       "value": 3714.2,
       "display": "3,714.20달러",
-      "change_pct": 2.072,
+      "change_pct": -0.546,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -188,7 +188,7 @@
       "label": "구리 선물",
       "value": 5.487,
       "display": "5.49달러",
-      "change_pct": 3.665,
+      "change_pct": 0.109,
       "date": "2026-12-17",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
