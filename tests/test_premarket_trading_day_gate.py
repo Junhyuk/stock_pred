@@ -4,7 +4,7 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -36,6 +36,16 @@ def test_xkrx_calendar_matches_the_seoul_date():
     monday = gate.trading_day_decision(datetime(2026, 11, 9, 7, 50, tzinfo=KST))
     assert sunday["run"] is False and sunday["reason"] == "not_xkrx_session"
     assert monday["run"] is True and monday["reason"] == "xkrx_session"
+
+
+def test_explicit_evening_session_keeps_actual_check_time():
+    now = datetime(2026, 12, 19, 0, 59, tzinfo=KST)
+    result = gate.trading_day_decision(now, session_date=date(2026, 12, 18))
+    assert result["run"] is True and result["kst_date"] == "2026-12-18"
+    assert datetime.fromisoformat(result["checked_at"]) == now
+    # A delayed holiday check must not fall forward to an open session.
+    after_holiday = datetime(2026, 12, 28, 0, 59, tzinfo=KST)
+    assert not gate.trading_day_decision(after_holiday, session_date=date(2026, 12, 27))["run"]
 
 
 def test_unavailable_calendar_fails_closed(tmp_path, monkeypatch):

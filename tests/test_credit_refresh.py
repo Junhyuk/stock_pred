@@ -1,9 +1,11 @@
+import sys
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 import yaml
 
+from scripts import credit_refresh_gate
 from scripts.credit_refresh_gate import SLOTS, decide
 
 
@@ -19,6 +21,11 @@ from scripts.credit_refresh_gate import SLOTS, decide
         ("07:45", "2026-12-06T08:20:00+09:00", None, True),
         ("07:30", "2026-12-06T08:20:00+09:00", None, False),
         ("18:30", "2026-12-03T18:31:00+09:00", None, True),
+        ("18:30", "2026-12-17T15:59:14Z", None, True),
+        ("18:30", "2026-12-19T05:59:59+09:00", None, True),
+        ("18:30", "2026-12-19T06:00:00+09:00", None, False),
+        ("18:30", "2026-12-18T07:30:00+09:00", None, False),
+        ("18:30", "2026-12-18T18:29:59+09:00", None, False),
     ],
 )
 def test_kst_receipt_after_publication_lock(slot, now, receipt, due):
@@ -27,6 +34,36 @@ def test_kst_receipt_after_publication_lock(slot, now, receipt, due):
         chart["last_primary_check"] = {"slot": "07:30", "checked_at": receipt[0],
                                        "status": receipt[1], "coverage": "full"}
     assert decide(slot, datetime.fromisoformat(now), chart)[0] is due
+
+
+@pytest.mark.parametrize(("checked", "coverage", "due"), [
+    ("2026-12-17T18:31:00+09:00", "full", False),
+    ("2026-12-18T00:30:00+09:00", "full", False),
+    ("2026-12-18T00:30:00+09:00", "total_only", True),
+    ("2026-12-16T18:31:00+09:00", "full", True),
+    ("2026-12-18T01:00:00+09:00", "full", True),
+    ("bad timestamp", "full", True),
+])
+def test_evening_retry_checks_only_the_requested_slot(checked, coverage, due):
+    chart = {"official_last_check": {"slot": "18:30", "checked_at": checked,
+                                     "coverage": coverage, "status": "success"}}
+    assert decide("18:30", datetime.fromisoformat("2026-12-17T15:59:14Z"), chart)[0] is due
+
+
+def test_friday_evening_delayed_until_saturday_uses_friday_calendar(tmp_path, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls.fromisoformat("2026-12-19T00:59:14+09:00").astimezone(tz)
+
+    chart = tmp_path / "chart.json"
+    chart.write_text("{}")
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setattr(credit_refresh_gate, "datetime", Clock)
+    monkeypatch.setattr(sys, "argv", ["gate", "--schedule", "30 9 * * 1-5", "--chart", str(chart)])
+    credit_refresh_gate.main()
+    assert set(output.read_text().splitlines()) >= {"run=true", "slot=18:30", "session_date=2026-12-18"}
 
 
 @pytest.mark.parametrize("coverage", [None, "total_only"])
@@ -51,6 +88,8 @@ def test_credit_only_workflow_shares_queued_publication_and_pages_validation():
     assert steps[1]["id"] == "gate"
     calendar = next(s for s in steps if s.get("id") == "calendar")
     assert "premarket_trading_day_gate.py" in calendar["run"] and "'18:30'" in calendar["if"]
+    assert '--session-date "$SESSION_DATE"' in calendar["run"]
+    assert calendar["env"]["SESSION_DATE"] == "${{ steps.gate.outputs.session_date }}"
     collect = next(s for s in steps if s.get("id") == "collect")
     assert "--credit-only" in collect["run"] and "steps.calendar.outputs.run" in collect["if"]
     cfd = next(s for s in steps if s.get("name") == "Refresh CFD charts for Pages")

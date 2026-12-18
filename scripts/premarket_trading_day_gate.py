@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Exit 0 without a run when today's Asia/Seoul date is not an XKRX session.
-
-The scheduled clock is daily at 07:50 KST (22:50 UTC). workflow_dispatch uses
-this same session-date gate. A calendar that cannot answer fails closed.
-"""
+"""Check the requested XKRX session, defaulting to today in Asia/Seoul."""
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -38,11 +35,11 @@ session_schedule = _INPUTS.session_schedule
 utc_timestamp = _INPUTS.utc_timestamp
 
 
-def trading_day_decision(now: datetime | None = None, sessions=None) -> dict:
+def trading_day_decision(now: datetime | None = None, sessions=None, *, session_date: date | None = None) -> dict:
     issued = utc_timestamp(now if now is not None else datetime.now(KST))
     if pd.isna(issued):
         return {"run": False, "kst_date": None, "reason": "calendar_unavailable"}
-    local = issued.tz_convert(KST).date()
+    local = session_date or issued.tz_convert(KST).date()
     try:
         schedule, source = session_schedule(local, local, sessions)
     except (ImportError, ValueError, TypeError, OverflowError) as exc:
@@ -66,7 +63,10 @@ def emit_decision(decision: dict) -> int:
 
 
 def main() -> int:
-    return emit_decision(trading_day_decision())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--session-date", type=date.fromisoformat)
+    args = parser.parse_args()
+    return emit_decision(trading_day_decision(session_date=args.session_date))
 
 
 if __name__ == "__main__":
