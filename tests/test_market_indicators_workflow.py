@@ -85,3 +85,14 @@ def test_validation_collects_in_temp_paths_and_exposes_code_errors():
     assert steps.index(collector) < steps.index(full)
     manual = workflow()["on"]["workflow_dispatch"]["inputs"]["indicators_only"]
     assert manual["default"] == "false"
+
+
+def test_live_fsc_validation_has_time_for_both_collectors_and_runs_their_contracts():
+    jobs = workflow()["jobs"]
+    steps = {s.get("name"): s for s in jobs["forecast"]["steps"]}
+    separate = sum(int(step["timeout-minutes"]) for step in jobs["market_data"]["steps"]
+                   if step.get("id") in ("fsc_context", "derivative_statistics"))
+    assert int(steps["Verify live official market sources"]["timeout-minutes"]) >= separate
+    tests = steps["Validate market indicator contracts"]["run"]
+    assert "tests/test_fsc_market_context.py" in tests
+    assert "tests/test_derivative_sector_statistics.py" in tests

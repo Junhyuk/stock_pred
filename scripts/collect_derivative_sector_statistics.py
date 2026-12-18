@@ -9,6 +9,7 @@ import re
 import sys
 import time
 from datetime import UTC, date, datetime
+from http.client import IncompleteRead
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError
@@ -49,22 +50,36 @@ class SourceUnavailable(ValueError):
     """Safe reason for a failing transport request, with no query string or service key."""
 
 
-def fetch(month: str, key: str) -> list[dict]:
+def fetch(month: str, key: str, *, deadline: float | None = None) -> list[dict]:
     query = urlencode({"serviceKey": unquote(key), "basYm": month, "title": TITLE,
                        "fncoCd": PUBLISHER_CODE, "resultType": "json", "pageNo": 1, "numOfRows": 10})
     request = Request(ENDPOINT + "?" + query, headers={"Accept": "application/json"})
-    for attempt in range(2):
-        try:
-            with urlopen(request, timeout=10) as response:
-                raw = response.read(6_000_001)
+    if deadline is None:
+        deadline = time.monotonic() + 90
+    failure = "request budget exhausted"
+    for delay, timeout in ((0, 10), (2, 15), (6, 20)):
+        if deadline - time.monotonic() <= delay:
             break
+        if delay:
+            time.sleep(delay)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            with urlopen(request, timeout=min(timeout, remaining)) as response:
+                raw = response.read(6_000_001)
         except HTTPError as exc:
-            if attempt or exc.code not in (408, 429, 500, 502, 503, 504):
+            if exc.code not in (408, 429, 500, 502, 503, 504):
                 raise SourceUnavailable(f"FSC {month} HTTP {exc.code}") from None
-        except OSError:
-            if attempt:
-                raise SourceUnavailable(f"FSC {month} transport timeout or disconnect") from None
-        time.sleep(1)
+            failure = f"HTTP {exc.code}"
+        except (OSError, IncompleteRead):
+            failure = "transport timeout or disconnect"
+        else:
+            return parse_table(raw)
+    raise SourceUnavailable(f"FSC {month} {failure}")
+
+
+def parse_table(raw: bytes) -> list[dict]:
     if len(raw) > 6_000_000:
         raise ValueError("Oversized FSC derivatives receipt")
     result = json.loads(raw)["response"]
@@ -133,9 +148,10 @@ def refresh(output: Path, month: str, quarters: int, key: str, *, find_latest=Fa
     if len(observations) != len(old["observations"]):
         raise ValueError("Duplicate reference month in derivatives artifact")
     found = 0
+    deadline = time.monotonic() + 90
     # Quarterly source can lag the most recently ended quarter.
     for _ in range(quarters + (3 if find_latest else 0)):
-        rows = fetch(month, key)
+        rows = fetch(month, key, deadline=deadline)
         if rows:
             point = observation(month, rows)
             previous = observations.get(month, {})

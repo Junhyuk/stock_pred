@@ -39,7 +39,7 @@ def test_publisher_sector_row_prevents_double_count_and_reconciles_venues():
 
 def test_revisions_history_and_catalog(tmp_path):
     out = tmp_path / "derivative-sector-statistics.json"
-    with patch.object(stats, "fetch", side_effect=lambda month, _: rows(month)):
+    with patch.object(stats, "fetch", side_effect=lambda month, _, **kwargs: rows(month)):
         original = stats.refresh(out, "202606", 2, "unused")
         assert stats.refresh(out, "202606", 2, "unused") == original
     assert [p["reference_month"] for p in original["observations"]] == ["202603", "202606"]
@@ -97,3 +97,15 @@ def test_filtered_publisher_query_recovers_from_timeout_without_revising_existin
         fresh = stats.refresh(tmp_path / "new.json", "202606", 1, "unused")
         assert fresh["observations"][0]["amounts_krw"] == previous["observations"][0]["amounts_krw"]
         assert "reported_institutions" not in fresh["observations"][0]
+
+
+def test_statistics_retry_recovers_after_two_disconnects_and_respects_total_budget(monkeypatch):
+    from http.client import IncompleteRead
+    raw = json.dumps({"response": {"header": {"resultCode": "00"}, "body": {"tableList": []}}}).encode()
+    monkeypatch.setattr(stats.time, "sleep", lambda _: None)
+    with patch.object(stats, "urlopen", side_effect=[TimeoutError(), IncompleteRead(b"partial"), BytesIO(raw)]) as opened:
+        assert stats.fetch("202609", "unused") == []
+        assert opened.call_count == 3
+    with patch.object(stats, "urlopen") as opened, pytest.raises(stats.SourceUnavailable):
+        stats.fetch("202609", "unused", deadline=stats.time.monotonic() - 1)
+    opened.assert_not_called()

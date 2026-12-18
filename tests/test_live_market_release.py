@@ -16,6 +16,7 @@ from scripts.review_morning_market_data import source_checks
 from scripts.verify_live_market_release import (
     CORE,
     FORECAST,
+    IncompleteCollection,
     MORNING_B,
     MORNING_RECEIPT,
     main,
@@ -142,6 +143,14 @@ def test_verifier_accepts_master_advance_with_usable_data(published_indicators, 
     assert json.loads(capsys.readouterr().out)['revision'] == 'a' * 40
 
 
+def test_published_collector_failure_does_not_poll_the_same_release_six_times(published_indicators, monkeypatch):
+    check = Mock(side_effect=IncompleteCollection("fsc_context"))
+    monkeypatch.setattr("scripts.verify_live_market_release.verify_live", check)
+    with pytest.raises(IncompleteCollection, match="fsc_context"):
+        main()
+    check.assert_called_once()
+
+
 def test_verifier_accepts_one_explicitly_unavailable_instrument(published_indicators, capsys):
     _, _, _, master = published_indicators
     name = 'data/overseas-market-prices.json'
@@ -262,6 +271,11 @@ def test_scheduled_verifier_rejects_an_old_date_and_incomplete_steps(tmp_path, m
     with pytest.raises(ValueError, match='collection steps'):
         verify()
     status['morning_collectors']['cfd'] = 'success'
+    for name in ('fsc_context', 'derivative_statistics'):
+        status['morning_collectors'][name] = 'failure'
+    with pytest.raises(ValueError, match='collection steps.*derivative_statistics.*fsc_context'):
+        verify()
+    status['morning_collectors'] = dict.fromkeys(source_names, 'success')
     status['kst_date'] = '2000-01-01'
     with pytest.raises(ValueError, match='Incomplete scheduled morning'):
         verify()

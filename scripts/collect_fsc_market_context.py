@@ -11,7 +11,10 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from http.client import IncompleteRead
 from pathlib import Path
+from threading import Lock
+from time import monotonic, sleep
 from urllib.parse import unquote, urlencode
 from urllib.request import Request
 from zoneinfo import ZoneInfo
@@ -26,6 +29,58 @@ FUTURES = DERIVATIVES + "getStockFuturesPriceInfo_V2"
 OPTIONS = DERIVATIVES + "getOptionsPriceInfo_V2"
 INDICES = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "KOSPI200": "코스피 200", "KOSDAQ150": "코스닥 150"}
 FUTURE_CATEGORY = {"코스피200": "파생 선물 코스피200 (주간)", "코스닥150": "파생 선물 코스닥150"}
+
+
+def market_request(service_key: str):
+    """Space starts across all four workers and retry only the interrupted page."""
+    lock = Lock()
+    next_start = 0.0
+    deadline = monotonic() + 95  # leave room for startup and SQLite in the two-minute step
+
+    def fetch_page(endpoint, params):
+        nonlocal next_start
+        url = endpoint + "?" + urlencode({**params, "serviceKey": unquote(service_key), "resultType": "json"})
+        req = Request(url, headers={"Accept": "application/json"})
+        for delay, timeout in ((0, 10), (3, 12), (20, 15)):
+            if delay:
+                if monotonic() + delay >= deadline:
+                    raise SourceError("request_budget_exhausted")
+                sleep(delay)
+            with lock:
+                wait = next_start - monotonic()
+                if wait > 0:
+                    sleep(wait)
+                now = monotonic()
+                if now >= deadline:
+                    raise SourceError("request_budget_exhausted")
+                next_start = now + 1.5
+            try:
+                response = _fetch(req, min(timeout, deadline - now))
+            except SourceError as exc:
+                if exc.reason != "network_error":
+                    raise
+            except IncompleteRead:
+                pass
+            else:
+                if response.status not in (408, 429, 500, 502, 503, 504):
+                    return _json_response(response, "fsc_openapi")
+        raise SourceError("network_error")
+
+    # All four indices come from the same dated table. Share only complete
+    # responses within this run, including the empty pre-publication page.
+    index_lock = Lock()
+    index_pages = {}
+
+    def request(endpoint, params):
+        if endpoint != FSC_ENDPOINT:
+            return fetch_page(endpoint, params)
+        key = tuple(sorted(params.items()))
+        with index_lock:
+            if key not in index_pages:
+                index_pages[key] = fetch_page(endpoint, params)
+            return index_pages[key]
+
+    return request
 
 
 def all_rows(request, endpoint, params, size=1000):
@@ -136,15 +191,15 @@ def collection_sessions(as_of: datetime) -> tuple[list[date], date]:
 
 def collect_series(request, key, name, kind, sessions, history):
     endpoint = {"index": FSC_ENDPOINT, "future": FUTURES, "option": OPTIONS}[kind]
-    if kind == "index":
-        selection = {"idxNm": name}
-    else:
+    selection = {}
+    if kind != "index":
         product = FUTURE_CATEGORY[name] if kind == "future" else f"파생 옵션 {name}"
         selection = {"prdCtg": product}
+    page_size = 5000 if kind == "option" else 1000
     for day in sessions:
         label = day.strftime("%Y%m%d")
         # Exact day requests in descending order do not rely on undocumented source sorting.
-        rows = all_rows(request, endpoint, {"basDt": label, **selection})
+        rows = all_rows(request, endpoint, {"basDt": label, **selection}, size=page_size)
         if not rows:
             continue
         if any(row["basDt"] != label for row in rows):
@@ -154,6 +209,8 @@ def collect_series(request, key, name, kind, sessions, history):
             return day, summarize(rows, name, label)
 
         matches = [r for r in rows if r["idxNm"] == name]
+        if not matches:
+            continue
         if len(matches) != 1:
             raise SourceError("ambiguous_index")
         close = number(matches[0]["clpr"])
@@ -193,10 +250,7 @@ def main():
         print("Official market context unavailable: missing credential")
         return 1
 
-    def request(endpoint, params):
-        url = endpoint + "?" + urlencode({**params, "serviceKey": unquote(service_key), "resultType": "json"})
-        return _json_response(_fetch(Request(url, headers={"Accept": "application/json"}), 8), "fsc_openapi")
-
+    request = market_request(service_key)
     history = json.loads((ROOT / "docs/data/market-chart-history.json").read_bytes())["series"]
     references = {idx.lower(): dict(history.get(idx.lower(), {}).get("points", [])) for idx in INDICES}
     benchmarks = json.loads((ROOT / "docs/data/benchmark_forecasts.json").read_bytes())["markets"]

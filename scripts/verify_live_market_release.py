@@ -49,6 +49,10 @@ CREDIT_SOURCES = {
 }
 
 
+class IncompleteCollection(ValueError):
+    """The staged collector receipts cannot change when the CDN is polled again."""
+
+
 def aware_timestamp(value: str) -> datetime:
     timestamp = datetime.fromisoformat(value)
     if timestamp.utcoffset() is None:
@@ -199,8 +203,11 @@ def verify_live(site, read, *, read_raw, phase, scheduled=False):
         today = datetime.now(KST).date().isoformat()
         if (status.get('morning_benchmark_check') or {}).get('step') != 'success':
             raise ValueError(f'Benchmark evaluation step did not complete for {today}')
-        if not collectors_complete(status.get('morning_collectors')):
-            raise ValueError(f'Incomplete morning collection steps for {today}')
+        outcomes = status.get('morning_collectors')
+        if not collectors_complete(outcomes):
+            failed = sorted(name for name, state in outcomes.items() if state != 'success') if isinstance(outcomes, dict) else []
+            detail = ', '.join(failed) or 'missing or invalid collector receipt'
+            raise IncompleteCollection(f'Incomplete morning collection steps for {today} ({detail})')
         if (not morning or status.get('kst_date') != today or status.get('morning_models_complete') is not True
                 or receipt['complete'] is not True or receipt.get('kst_date') != today):
             raise ValueError(f'Incomplete scheduled morning evaluation for {today}')
@@ -239,6 +246,8 @@ def main():
     for attempt in range(6):
         try:
             result = verify_live(args.site, read, read_raw=read_raw, phase=args.phase, scheduled=args.scheduled)
+        except IncompleteCollection:
+            raise
         except (OSError, HTTPException, ValueError) as error:
             if attempt == 5:
                 raise
