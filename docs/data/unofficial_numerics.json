@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-18T22:56:46.871510+00:00",
+  "received_at": "2026-12-19T01:34:00.625636+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -99,7 +99,7 @@
       "value": 1344.02,
       "display": "1,344.02원",
       "change_pct": 0.3105,
-      "date": "2026-12-18",
+      "date": "2026-12-19",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
     },
@@ -116,20 +116,20 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 45715.71,
-      "display": "45,715.71달러",
-      "change_pct": 0.103,
-      "date": "2026-12-18",
+      "value": 46667.4,
+      "display": "46,667.40달러",
+      "change_pct": 3.312,
+      "date": "2026-12-19",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
     },
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1520.69,
-      "display": "1,520.69달러",
-      "change_pct": 3.3106,
-      "date": "2026-12-18",
+      "value": 1551.52,
+      "display": "1,551.52달러",
+      "change_pct": 7.1625,
+      "date": "2026-12-19",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
     },
