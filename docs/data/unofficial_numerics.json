@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-19T22:33:37.667741+00:00",
+  "received_at": "2026-12-20T22:33:41.966431+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -96,10 +96,10 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1347.0,
-      "display": "1,347.00원",
-      "change_pct": 0.5329,
-      "date": "2026-12-19",
+      "value": 1344.36,
+      "display": "1,344.36원",
+      "change_pct": 0.3359,
+      "date": "2026-12-20",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
     },
@@ -109,27 +109,27 @@
       "value": 106.441,
       "display": "106.44",
       "change_pct": 0.14,
-      "date": "2026-12-18",
+      "date": "2026-12-20",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
     },
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 47130.72,
-      "display": "47,130.72달러",
-      "change_pct": 3.172,
-      "date": "2026-12-19",
+      "value": 45945.16,
+      "display": "45,945.16달러",
+      "change_pct": -2.52,
+      "date": "2026-12-20",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
     },
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1561.45,
-      "display": "1,561.45달러",
-      "change_pct": 2.8203,
-      "date": "2026-12-19",
+      "value": 1522.16,
+      "display": "1,522.16달러",
+      "change_pct": -2.5081,
+      "date": "2026-12-20",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
     },
