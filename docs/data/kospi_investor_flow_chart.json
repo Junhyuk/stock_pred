@@ -4,9 +4,9 @@
   "source": "naver_investor_trend_unofficial",
   "source_url": "https://stock.naver.com/market/stock/kr/trend/trader",
   "source_endpoint": "https://stock.naver.com/api/domestic/market/trend/daily",
-  "snapshot_received_at": "2026-12-19T22:38:27.789104+00:00",
+  "snapshot_received_at": "2026-12-20T22:38:47.208460+00:00",
   "production_weight": 0.0,
-  "window_start": "2024-12-20",
+  "window_start": "2024-12-21",
   "window_label": "2년",
   "average_sessions": 20,
   "provisional_dates": [],
@@ -14,12 +14,6 @@
   "markets": {
     "KOSPI": {
       "sessions": [
-        {
-          "date": "2024-12-20",
-          "foreign_eok": -8180.8,
-          "institution_eok": -883.2,
-          "personal_eok": 7890.2
-        },
         {
           "date": "2024-12-23",
           "foreign_eok": 1448.6,
@@ -2928,12 +2922,6 @@
     },
     "KOSDAQ": {
       "sessions": [
-        {
-          "date": "2024-12-20",
-          "foreign_eok": -855.1,
-          "institution_eok": -347.1,
-          "personal_eok": 1405.3
-        },
         {
           "date": "2024-12-23",
           "foreign_eok": 1306.6,
