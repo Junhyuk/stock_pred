@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-21T22:35:11.075959+00:00",
+  "received_at": "2026-12-21T22:52:44.671722+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -96,9 +96,9 @@
     {
       "id": "usdkrw",
       "label": "원/달러",
-      "value": 1332.51,
-      "display": "1,332.51원",
-      "change_pct": -0.8564,
+      "value": 1332.32,
+      "display": "1,332.32원",
+      "change_pct": -0.8705,
       "date": "2026-12-21",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
@@ -106,9 +106,9 @@
     {
       "id": "dxy",
       "label": "달러 인덱스",
-      "value": 106.149,
-      "display": "106.15",
-      "change_pct": -0.135,
+      "value": 106.136,
+      "display": "106.14",
+      "change_pct": -0.147,
       "date": "2026-12-21",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 44964.69,
-      "display": "44,964.69달러",
-      "change_pct": -2.13,
+      "value": 45099.99,
+      "display": "45,099.99달러",
+      "change_pct": -1.836,
       "date": "2026-12-21",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1484.38,
-      "display": "1,484.38달러",
-      "change_pct": -2.6164,
+      "value": 1485.84,
+      "display": "1,485.84달러",
+      "change_pct": -2.5206,
       "date": "2026-12-21",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -186,9 +186,9 @@
     {
       "id": "copper",
       "label": "구리 선물",
-      "value": 5.498,
+      "value": 5.4985,
       "display": "5.50달러",
-      "change_pct": 0.89,
+      "change_pct": 0.8899,
       "date": "2026-12-21",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
