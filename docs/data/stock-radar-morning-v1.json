@@ -1,13 +1,13 @@
 {
-  "checked_at": "2026-12-23T22:47:53.306002+00:00",
+  "checked_at": "2026-12-24T22:46:25.379239+00:00",
   "complete": true,
-  "kst_date": "2026-12-24",
+  "kst_date": "2026-12-25",
   "payload_checksums": {
-    "model_b_forecast.json": "5573a8da02722877961d2d44a3190dc3db139fb1cd815f9e494a5d788388d387",
-    "model_c_forecast.json": "75f15e0896058bb2e35516d1f010c112de60f97c7794a4dae72985e8a9cdd41c",
-    "reliable_index_forecast.json": "957ce4d2149a9ccf0c99dc4b1320e4fc723b99fe13bf183a75931290e3ff5c57",
-    "reliable_publication.json": "d4296c037e7acb632f6df82cf14cdbcfdd85d44a4f720255d821fd0154383ef7"
+    "model_b_forecast.json": "7c5fb69ad9b4950f597a4a67923126141a1ce5c65410f1a02d6ebd0820e09a1c",
+    "model_c_forecast.json": "386af4751204444248ee77cae5847e9f7f5679478d538df18cf398542c2f1568",
+    "reliable_index_forecast.json": "3667584a4456f9c4f529a45610408e0f933586fe4bffd7d19a95d9299169942c",
+    "reliable_publication.json": "dbed8f927284cfe73683cd2a4e8b70bb29d4f43d8864a0778aa0336ac1848995"
   },
-  "run_url": "https://github.com/Junhyuk/stock_pred/actions/runs/51453832448",
+  "run_url": "https://github.com/Junhyuk/stock_pred/actions/runs/51678761029",
   "schema_version": 1
 }
