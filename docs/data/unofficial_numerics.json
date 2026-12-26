@@ -1,6 +1,6 @@
 {
   "schema_version": "unofficial_numerics_v1",
-  "received_at": "2026-12-26T02:35:13.852359+00:00",
+  "received_at": "2026-12-26T22:33:40.264684+00:00",
   "production_weight": 0.0,
   "series": [
     {
@@ -99,16 +99,16 @@
       "value": 1332.78,
       "display": "1,332.78원",
       "change_pct": -0.015,
-      "date": "2026-12-25",
+      "date": "2026-12-26",
       "source": "yahoo_chart_unofficial",
       "unit": "원"
     },
     {
       "id": "dxy",
       "label": "달러 인덱스",
-      "value": 106.064,
-      "display": "106.06",
-      "change_pct": -0.283,
+      "value": 106.124,
+      "display": "106.12",
+      "change_pct": 0.057,
       "date": "2026-12-24",
       "source": "yahoo_chart_unofficial",
       "unit": "index"
@@ -116,9 +116,9 @@
     {
       "id": "btc",
       "label": "비트코인",
-      "value": 50022.88,
-      "display": "50,022.88달러",
-      "change_pct": 1.388,
+      "value": 49014.29,
+      "display": "49,014.29달러",
+      "change_pct": -1.772,
       "date": "2026-12-26",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -126,9 +126,9 @@
     {
       "id": "eth",
       "label": "이더리움",
-      "value": 1588.33,
-      "display": "1,588.33달러",
-      "change_pct": 1.631,
+      "value": 1567.89,
+      "display": "1,567.89달러",
+      "change_pct": -1.2197,
       "date": "2026-12-26",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -136,9 +136,9 @@
     {
       "id": "wti",
       "label": "WTI (서부 텍사스 원유)",
-      "value": 80.93,
-      "display": "80.93달러",
-      "change_pct": -0.443,
+      "value": 80.63,
+      "display": "80.63달러",
+      "change_pct": -0.371,
       "date": "2026-12-24",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
@@ -146,9 +146,9 @@
     {
       "id": "brent",
       "label": "브렌트유",
-      "value": 88.22,
-      "display": "88.22달러",
-      "change_pct": -0.26,
+      "value": 87.94,
+      "display": "87.94달러",
+      "change_pct": -0.317,
       "date": "2026-12-24",
       "source": "yahoo_chart_unofficial",
       "unit": "USD"
