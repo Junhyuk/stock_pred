@@ -55,7 +55,8 @@ def _stage(payload, item):
     variant = item.get('variant', '')
     if variant == '장후 검증 기준선 · 종가 유지':
         return 'postclose'
-    if variant == '국내 종가와 미국 시장 수익률 · Ridge':
+    from roboquant.index_forecast import kospi_e1
+    if variant in (kospi_e1.B_VARIANT, kospi_e1.VARIANT):
         return 'premarket'
     return None
 

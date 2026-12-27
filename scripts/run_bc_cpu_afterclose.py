@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from roboquant.index_forecast import automation_state as state
+from roboquant.index_forecast import kospi_e1
 from roboquant.index_forecast.bc_cpu import forecast_market
 from roboquant.index_forecast.bc_morning import forecast_morning_market
 from roboquant.index_forecast.bc_publication import (
@@ -28,7 +29,7 @@ from roboquant.index_forecast.reliable_inputs import KST, session_schedule, utc_
 
 HISTORY_START = "2019-01-01"
 B_VARIANT = "장후 검증 기준선 · 종가 유지"
-MORNING_B_VARIANT = "국내 종가와 미국 시장 수익률 · Ridge"
+MORNING_B_VARIANT = kospi_e1.B_VARIANT
 C_VARIANTS = {"hist_gradient": "히스토그램 그래디언트 부스팅", "regime_prior": "변동성 구간별 과거 빈도"}
 
 
@@ -122,7 +123,8 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
     b_path, c_path = output_dir / B_FILE, output_dir / C_FILE
     old_b, old_c = read_payload(b_path), read_payload(c_path)
     issue_stage = "premarket" if morning else "postclose"
-    same_target_pair = (valid_pair(old_b, old_c)
+    valid_previous = valid_pair(old_b, old_c)
+    same_target_pair = (valid_previous
                         and (old_c["asof_date"], old_c["target_date"]) == (anchor.date, target.date))
     restored = state.restore_inputs(Path(manifest).parent, now=current, code_hash=state.source_fingerprint(),
                                    issuance_protocol=PROTOCOL)
@@ -198,13 +200,13 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
             try:
                 b_row = forecast_morning_market(market, levels, sessions=sessions, target=target.date,
                                                 observations=observations, prediction_cutoff=cutoff,
-                                                close_received_at=receipts)
+                                                close_received_at=receipts, enable_e1=True)
             except ValueError as error:
                 b_unavailable[market] = str(error)
             else:
                 review["B"][market] = "ready"
                 if needs_b:
-                    b_rows.append({**b_row, **identity, "variant": MORNING_B_VARIANT})
+                    b_rows.append({**b_row, **identity, "variant": kospi_e1.variant(b_row)})
         if review_c or needs_c or not morning:
             try:
                 forecast = forecast_market(market, levels, sessions=sessions["date"].tolist(),
@@ -237,8 +239,13 @@ def run_prepared(manifest, output_dir, *, now=None, run_id=None, operation_mode=
                 or (same_stage and row.get("asof_date", "") < anchor.date)):
             b_rows.append({**row, "carried_forward": True})
     b = {**shared, "schema_version": "model_b_forecast_v1", "model_name": "모델 B",
-         "architecture": MORNING_B_VARIANT if morning else "장후 종가 유지 · 방향 과거 빈도",
+         "architecture": kospi_e1.architecture(b_rows) if morning else "장후 종가 유지 · 방향 과거 빈도",
          "markets": b_rows}
+    if valid_previous:
+        paired = kospi_e1.review(old_b, anchor.date, sessions.iloc[-2].date,
+                                 histories["KOSPI"][0][-1] if "KOSPI" in histories else None)
+        if paired:
+            b["kospi_direction_review"] = paired
     c = {**shared, "schema_version": "model_c_forecast_v1", "model_name": "모델 C",
          "architecture": "전체 거래일 급변 3분류", "probability_mode": "three_way",
          "threshold": THRESHOLD, "status": c_status, "trigger_returns": moves, "markets": c_rows}
@@ -279,6 +286,19 @@ def main():
     result = run_prepared(args.prepared_manifest, args.output_dir, run_id=os.environ.get("GITHUB_RUN_ID"),
                           operation_mode=args.operation_mode)
     print(json.dumps(result, ensure_ascii=False))
+    if (args.operation_mode == "morning" and result["status"] in ("published", "already_published")
+            and (summary := os.environ.get("GITHUB_STEP_SUMMARY"))):
+        published = read_payload(args.output_dir / B_FILE)
+        with open(summary, "a", encoding="utf-8") as stream:
+            for row in published.get("markets", []):
+                if row["market"] != "KOSPI" or row.get("carried_forward"):
+                    continue
+                if row.get("direction_fallback"):
+                    print("::warning::KOSPI D2 unavailable, issued original B probabilities")
+                print("KOSPI direction:", row.get("direction_model", "B"), "  ", file=stream)
+            for size, metrics in published.get("kospi_direction_review", {}).get("windows", {}).items():
+                print(f"{size} paired sessions (n={metrics['n']}) · B {metrics['b_hit']:.2%} · "
+                      f"E1 {metrics['e1_hit']:.2%}  ", file=stream)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as stream:
             print(f"status={result['status']}", file=stream)

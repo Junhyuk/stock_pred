@@ -7,6 +7,7 @@ from datetime import datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from roboquant.index_forecast import kospi_e1
 from roboquant.index_forecast.bc_close_distribution import RANGE_LEVEL, THRESHOLD
 
 B_FILE = "model_b_forecast.json"
@@ -69,6 +70,8 @@ def valid_pair(b, c):
             and valid_rows(c.get("markets"), ("p_down", "p_normal", "p_up"))):
         return False
     for row in b["markets"]:
+        if not kospi_e1.valid_metadata(row, b.get("issue_stage")):
+            return False
         interval = row.get("interval")
         if (not isinstance(interval, dict) or interval.get("level") != 0.8
                 or not valid_numbers([interval.get("low"), interval.get("high"), row.get("expected_index")])

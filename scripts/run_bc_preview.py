@@ -16,12 +16,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from roboquant.index_forecast.automation_state import atomic_json
 from roboquant.index_forecast.bc_cpu import forecast_market
+from roboquant.index_forecast import kospi_e1
 from roboquant.index_forecast.bc_morning import forecast_morning_market
 from roboquant.index_forecast.bc_publication import MARKETS, THRESHOLD, valid_pair
 from roboquant.index_forecast.market_closes import effective_index_eod_frame
 from roboquant.index_forecast.postclose import verify_market_closes
 from roboquant.index_forecast.reliable_inputs import KST, session_schedule
-from scripts.run_bc_cpu_afterclose import C_VARIANTS, HISTORY_START, MORNING_B_VARIANT, daily_inputs
+from scripts.run_bc_cpu_afterclose import C_VARIANTS, HISTORY_START, daily_inputs
 
 
 def preview_sessions(cutoff):
@@ -75,9 +76,9 @@ def run_preview(sqlite, us_csv, market_closes, receipt_path, output, *, clock=la
                     "trained_through": anchor.date, "prediction_cutoff": cutoff.isoformat()}
         b = forecast_morning_market(market, levels, sessions=sessions, target=target.date,
                                     observations=observations, prediction_cutoff=cutoff,
-                                    close_received_at=receipts, preview=True)
+                                    close_received_at=receipts, preview=True, enable_e1=True)
         us_bars.update(b.pop("us_bars"))
-        b_rows.append({**b, **identity, "variant": MORNING_B_VARIANT})
+        b_rows.append({**b, **identity, "variant": kospi_e1.variant(b)})
         quote = public["markets"][market]
         if aware_utc(quote["received_at"]) > checked:
             raise ValueError("market close received after its publication receipt")
@@ -108,7 +109,7 @@ def run_preview(sqlite, us_csv, market_closes, receipt_path, output, *, clock=la
               "inference_device": "cpu", "fit_device": "cpu", "production_weight": 0.0,
               "historical_input_mode": "reconstructed"}
     model_b = {**shared, "schema_version": "model_b_forecast_v1", "model_name": "모델 B",
-               "architecture": MORNING_B_VARIANT, "markets": b_rows}
+               "architecture": kospi_e1.architecture(b_rows), "markets": b_rows}
     model_c = {**shared, "schema_version": "model_c_forecast_v1", "model_name": "모델 C",
                "architecture": "전체 거래일 급변 3분류", "probability_mode": "three_way",
                "status": "ready" if triggered else "not_triggered", "threshold": THRESHOLD,

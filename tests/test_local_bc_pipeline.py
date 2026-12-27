@@ -83,10 +83,18 @@ def test_payload_checks_catch_what_the_page_renderer_would_reject():
 
 
 def test_published_files_pass_the_checks_and_match_the_renderers():
+    from roboquant.index_forecast.bc_publication import valid_pair
+
     b = json.loads((ROOT / "docs/data/model_b_forecast.json").read_text())
     c = json.loads((ROOT / "docs/data/model_c_forecast.json").read_text())
+    assert valid_pair(b, c)
     assert lp.check_forecast_payload(b, "model_b_forecast_v1", require_expected=True) == []
-    assert lp.check_forecast_payload(c, "model_c_forecast_v1", require_expected=True) == []
+    if c["status"] == "not_triggered":
+        # The renderer hides C when both verified moves are below the trigger.
+        assert c["markets"] == [] and set(c["trigger_returns"]) == {"KOSPI", "KOSDAQ"}
+    else:
+        assert c["status"] == "ready"
+        assert lp.check_forecast_payload(c, "model_c_forecast_v1", require_expected=True) == []
     assert "'model_b_forecast_v1'" in (ROOT / "docs/assets/model-b.js").read_text()
     script_c = (ROOT / "docs/assets/model-c.js").read_text()
     assert "'model_c_forecast_v1'" in script_c and "production_weight !== 0" in script_c

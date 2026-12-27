@@ -81,6 +81,7 @@ jobs:
             tests/test_bc_cpu_afterclose.py \
             tests/test_bc_preview.py \
             tests/test_bc_morning.py \
+            tests/test_kospi_e1.py \
             tests/test_bc_morning_acquisition.py \
             tests/test_morning_model_a_clock.py \
             tests/test_model_b_close.py \

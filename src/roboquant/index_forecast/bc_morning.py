@@ -1,4 +1,4 @@
-"""Frozen premarket Model B Ridge recipe for the local CPU runner."""
+"""Premarket B price recipe with an optional KOSPI E1 direction head."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
+from roboquant.index_forecast import kospi_e1
 from roboquant.index_forecast.automation_state import MORNING_OFFSET
 from roboquant.index_forecast.bc_cpu import (
     KST,
@@ -259,6 +260,7 @@ def forecast_morning_market(
     prediction_cutoff: datetime | str,
     close_received_at: Mapping[str, datetime | str] | None = None,
     preview: bool = False,
+    enable_e1: bool = False,
 ) -> dict:
     """Fit and score the prior research B price and direction heads at a live cutoff.
 
@@ -316,6 +318,9 @@ def forecast_morning_market(
             direction[:-1][eligible_direction], returns[eligible_direction], direction[-1:]
         )
         p_up = _calibrate(held_direction[calibrated_rows], returns[calibrated_rows] > 0, raw_up)
+        metadata = {}
+        if enable_e1 and kospi_e1.enabled(market, target):
+            p_up, metadata = kospi_e1.apply(p_up, direction, returns, eligible_direction)
 
     normalized = np.abs(returns[tail] - held_close[tail]) / np.maximum(domestic[tail, 2], 0.003)
     rank = min(len(tail), math.ceil((len(tail) + 1) * RANGE_LEVEL))
@@ -328,6 +333,7 @@ def forecast_morning_market(
         "close": price,
         "p_up": p_up,
         "p_down": 1.0 - p_up,
+        **metadata,
         "expected_return": center,
         "expected_index": expected,
         "interval": {"low": low, "high": high, "level": RANGE_LEVEL},

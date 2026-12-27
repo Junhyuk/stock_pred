@@ -37,6 +37,9 @@ on:
         type: boolean
         default: false
 
+env:
+  KOSPI_E1_ENABLED: ${{ vars.KOSPI_E1_ENABLED || 'true' }}
+
 permissions:
   contents: read
 concurrency:
