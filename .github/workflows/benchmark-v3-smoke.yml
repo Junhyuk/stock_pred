@@ -1,0 +1,57 @@
+name: FSC V3 benchmark smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/benchmark-v3-smoke.yml
+      - src/roboquant/index_forecast/benchmark_sources.py
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'Junhyuk/stock_pred' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONPATH: src
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: python -m pip install "exchange-calendars>=4.5" "pandas>=2.2" "numpy>=1.26" "pytest>=8" "scikit-learn==1.9.1" "lightgbm>=4.3" "pyyaml>=6" "feedparser>=6.0.11"
+      - name: Check both exact indexes in a disposable database
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: |
+          python - <<'PY'
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from zoneinfo import ZoneInfo
+          from roboquant.index_forecast.benchmark_sources import BENCHMARK_INDEXES, collect_benchmark_history
+
+          end = datetime.now(ZoneInfo('Asia/Seoul')).date() - timedelta(days=1)
+          failed = []
+          with TemporaryDirectory() as tmp:
+              for index in BENCHMARK_INDEXES:
+                  result = collect_benchmark_history(
+                      Path(tmp) / 'smoke.sqlite', source='fsc_openapi', index_code=index,
+                      start_date=end-timedelta(days=14), end_date=end, max_requests=2,
+                      timeout_seconds=15, budget_seconds=35)
+                  print(index, result.status, result.rows_inserted, result.latest_session, result.reason_codes)
+                  if not result.rows_inserted or result.reason_codes:
+                      failed.append(index)
+          if failed:
+              raise SystemExit('FSC V3 collection failed for ' + ', '.join(failed))
+          PY
+      - name: Run benchmark regression and four-market CPU smoke
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q -s tests/test_benchmark_sources.py tests/test_benchmark_issue.py tests/test_benchmark_models.py

@@ -346,3 +346,50 @@ def test_fsc_uses_response_page_size_for_pagination(tmp_path):
     result = collect(path, source="fsc_openapi", env={"DATA_GO_KR_SERVICE_KEY": "test"}, start_date="2026-11-26", fetch=fetch)
     assert pages == [1, 2]
     assert result.rows_inserted == 2
+
+
+@pytest.mark.parametrize("market,name", [("KOSPI200", "코스피 200"), ("KOSDAQ150", "코스닥 150")])
+def test_fsc_v3_exact_query_and_private_receipt(tmp_path, market, name):
+    path = tmp_path / "obs.sqlite"
+    def fetch(request, timeout):
+        url = urlparse(request.full_url)
+        assert url.scheme == "https" and url.netloc == "apis.data.go.kr"
+        assert url.path == "/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3"
+        assert parse_qs(url.query) == {
+            "idxNm": [name], "beginBasDt": ["20261127"], "endBasDt": ["20261128"],
+            "resultType": ["json"], "serviceKey": ["test+/="], "pageNo": ["1"], "numOfRows": ["1000"],
+        }
+        row = {"idxNm": name, "basDt": "20261127", "clpr": "1,001.25"}
+        return HttpResponse(200, json.dumps({"response": {"header": {"resultCode": "00"},
+            "body": {"items": {"item": row}, "totalCount": "1"}}}).encode())
+
+    result = collect(path, index_code=market, env={"DATA_GO_KR_SERVICE_KEY": "test%2B%2F%3D"}, fetch=fetch)
+    assert result.rows_inserted == 1 and result.status == "collected"
+    assert load_benchmark_history(path, market).iloc[0]["close"] == 1001.25
+    assert load_benchmark_history(path, market, derived_only=True).empty
+    with sqlite3.connect(path) as conn:
+        url, = conn.execute("SELECT source_url FROM benchmark_observation").fetchone()
+        assert url.endswith("/getStockMarketIndex_V3") and "?" not in url
+
+
+@pytest.mark.parametrize("status,code,expected", [
+    (400, "10", "invalid_request"), (404, "12", "service_unavailable"),
+    (200, "22", "rate_limited"), (200, "23", "rate_limited"), (200, "30", "authentication_failed"),
+])
+def test_fsc_gateway_errors_are_sanitized(tmp_path, status, code, expected):
+    path = tmp_path / "obs.sqlite"
+    body = {"OpenAPI_ServiceResponse": {"cmmMsgHeader": {
+        "returnReasonCode": code, "returnAuthMsg": "private-diagnostic",
+    }}}
+    result = collect(path, env={"DATA_GO_KR_SERVICE_KEY": "test-key"},
+                     fetch=lambda *_: HttpResponse(status, json.dumps(body).encode()))
+    assert result.reason_codes == [expected] and result.rows_received == 0
+    assert "private-diagnostic" not in json.dumps(result.to_dict())
+    assert "test-key" not in json.dumps(result.to_dict())
+
+
+def test_fsc_header_quota_is_not_retried_as_authentication(tmp_path):
+    body = {"response": {"header": {"resultCode": "22"}}}
+    result = collect(tmp_path / "obs.sqlite", env={"DATA_GO_KR_SERVICE_KEY": "test"},
+                     fetch=lambda *_: HttpResponse(200, json.dumps(body).encode()))
+    assert result.reason_codes == ["rate_limited"] and result.requests == 1

@@ -1,9 +1,9 @@
 """Exact benchmark closes, private receipt/version ledger, and separate usage scopes.
 
 KRX OpenAPI terms §§6.2/10.3/11.2/12.3 permit noncommercial research and
-attributed derived screens, not redistribution of source records. FSC's KOGL4
-feed is usable for private noncommercial research; public derivatives are not
-assumed permitted. Neither source grants a public raw historical chart here.
+attributed derived screens, not redistribution of source records. The FSC feed
+remains private pending review of third-party conditions. A transport upgrade
+does not change existing publication or raw-chart permissions.
 Historical downloads are reconstruction, never evidence of past receipt.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from .market_calendar import exchange_schedule
 BENCHMARK_INDEXES = ("KOSPI200", "KOSDAQ150")
 KRX_TERMS_URL = "https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO002.jsp"
 FSC_INFO_URL = "https://www.data.go.kr/data/15094807/openapi.do"
-FSC_ENDPOINT = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V2/getStockMarketIndex_V2"
+FSC_ENDPOINT = "https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3"
 KRX_ENDPOINTS = {
     "KOSPI200": "https://data-dbg.krx.co.kr/svc/apis/idx/kospi_dd_trd",
     "KOSDAQ150": "https://data-dbg.krx.co.kr/svc/apis/idx/kosdaq_dd_trd",
@@ -43,6 +43,8 @@ REASON_TEXT = {
     "authentication_failed": "API 인증키 또는 해당 지수 서비스 승인을 확인해야 합니다.",
     "rate_limited": "API 호출 한도에 도달했습니다.",
     "network_error": "공식 API 연결에 실패했습니다.",
+    "invalid_request": "금융위원회 API 요청 파라미터를 확인하세요.",
+    "service_unavailable": "금융위원회 API 서비스 경로 또는 버전을 확인하세요.",
     "invalid_response": "공식 응답의 형식 또는 지수 원본 검증에 실패했습니다.",
     "no_exact_index_rows": "요청 기간의 정확한 대상 지수 원본이 없습니다.",
     "request_budget_exhausted": "이번 수집 예산을 소진했습니다. 다음 실행에서 이어집니다.",
@@ -293,9 +295,23 @@ def _fetch(request: Request, timeout: float) -> HttpResponse:
             return HttpResponse(response.status, body)
     except HTTPError as exc:
         # Never expose response text or a URL containing the FSC service key.
-        return HttpResponse(exc.code, b"")
+        with exc:
+            # Only inspect the bounded gateway envelope. Never log or persist its contents.
+            body = exc.read(8192) if exc.code in (400, 404) and request.full_url.startswith(FSC_ENDPOINT + "?") else b""
+            return HttpResponse(exc.code, body)
     except (OSError, URLError) as exc:
         raise SourceError("network_error") from exc
+
+
+def _fsc_error(code: object) -> str:
+    value = str(code).strip()
+    if value in {"22", "23"}:
+        return "rate_limited"
+    if value in {"20", "21", "30", "31", "32"}:
+        return "authentication_failed"
+    if value in {"04", "05"}:
+        return "network_error"
+    return {"10": "invalid_request", "12": "service_unavailable"}.get(value, "invalid_response")
 
 
 def _json_response(response: HttpResponse, source: str) -> tuple[list[dict[str, Any]], int]:
@@ -303,20 +319,27 @@ def _json_response(response: HttpResponse, source: str) -> tuple[list[dict[str, 
         raise SourceError("authentication_failed")
     if response.status == 429:
         raise SourceError("rate_limited")
-    if response.status != 200:
+    if response.status != 200 and not (source == "fsc_openapi" and response.status in (400, 404)):
         raise SourceError("network_error")
     try:
         body = json.loads(response.body)
+        if not isinstance(body, dict):
+            raise SourceError("invalid_response")
         if source == "krx_openapi":
             if str(body.get("respCode", "")) in {"401", "403"}:
                 raise SourceError("authentication_failed")
             rows = body["OutBlock_1"]
             total = len(rows)
         else:
+            if "OpenAPI_ServiceResponse" in body:
+                gateway = body["OpenAPI_ServiceResponse"]["cmmMsgHeader"]
+                raise SourceError(_fsc_error(gateway["returnReasonCode"]))
             header = body["response"]["header"]
             code = str(header["resultCode"])
             if code not in {"00", "0"}:
-                raise SourceError("authentication_failed" if code in {"20", "21", "22", "30", "31", "32"} else "invalid_response")
+                raise SourceError(_fsc_error(code))
+            if response.status != 200:
+                raise SourceError("invalid_response")
             payload = body["response"]["body"]
             items = payload.get("items") or {}
             rows = items.get("item", []) if isinstance(items, dict) else []
@@ -326,7 +349,7 @@ def _json_response(response: HttpResponse, source: str) -> tuple[list[dict[str, 
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise SourceError("invalid_response")
         return rows, total
-    except (KeyError, TypeError, ValueError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, SourceError):
             raise
         raise SourceError("invalid_response") from exc
