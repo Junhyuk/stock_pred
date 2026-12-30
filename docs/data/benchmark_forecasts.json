@@ -1,21 +1,21 @@
 {
-  "asof_date": "2026-12-29",
+  "asof_date": "2026-12-30",
   "c_trigger": {
     "moves": {
-      "KOSDAQ": 0.03266910668293344,
-      "KOSPI": 0.01933221640407154
+      "KOSDAQ": 0.022722499343659754,
+      "KOSPI": -0.011575965363734241
     },
-    "status": "triggered"
+    "status": "not_triggered"
   },
-  "cutoff": "2026-12-29T22:38:25.220025+00:00",
-  "issue_kind": "final",
-  "issued_at": "2026-12-29T22:38:27.366369+00:00",
+  "cutoff": "2026-12-30T22:39:15.334264+00:00",
+  "issue_kind": "preliminary",
+  "issued_at": "2026-12-30T22:39:18.081245+00:00",
   "markets": {
     "KOSDAQ150": {
-      "asof_date": "2026-12-29",
+      "asof_date": "2026-12-30",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-29T22:38:25.220025+00:00",
+      "cutoff": "2026-12-30T22:39:15.334264+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -28,7 +28,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 17,
+          "missing_final": 18,
           "model_version": null,
           "n": 0
         },
@@ -38,7 +38,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 17,
+          "missing_final": 18,
           "model_version": null,
           "n": 0
         },
@@ -48,14 +48,14 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         }
       },
       "history": {
-        "count": 1243,
-        "end": "2026-12-28",
+        "count": 1244,
+        "end": "2026-12-29",
         "start": "2021-11-29"
       },
       "models": {
@@ -68,20 +68,20 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "derived_publication_unavailable",
-          "status": "not_ready"
+          "reason": "broad_trigger_not_met",
+          "status": "not_triggered"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-30"
+      "target_date": "2027-01-04"
     },
     "KOSPI200": {
-      "asof_date": "2026-12-29",
+      "asof_date": "2026-12-30",
       "chart": {},
       "close": null,
-      "cutoff": "2026-12-29T22:38:25.220025+00:00",
+      "cutoff": "2026-12-30T22:39:15.334264+00:00",
       "eligible_history": {
         "count": 0,
         "end": null,
@@ -94,7 +94,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 17,
+          "missing_final": 18,
           "model_version": null,
           "n": 0
         },
@@ -104,7 +104,7 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 17,
+          "missing_final": 18,
           "model_version": null,
           "n": 0
         },
@@ -114,14 +114,14 @@
           "close_mae": null,
           "hit_rate": null,
           "issued_all_versions": 0,
-          "missing_final": 5,
+          "missing_final": 6,
           "model_version": null,
           "n": 0
         }
       },
       "history": {
-        "count": 1243,
-        "end": "2026-12-28",
+        "count": 1244,
+        "end": "2026-12-29",
         "start": "2021-11-29"
       },
       "models": {
@@ -134,16 +134,16 @@
           "status": "not_ready"
         },
         "C": {
-          "reason": "derived_publication_unavailable",
-          "status": "not_ready"
+          "reason": "broad_trigger_not_met",
+          "status": "not_triggered"
         }
       },
       "reason": "derived_publication_unavailable",
       "source": "금융위원회 · 한국거래소",
       "status": "not_ready",
-      "target_date": "2026-12-30"
+      "target_date": "2027-01-04"
     }
   },
   "schema_version": 1,
-  "target_date": "2026-12-30"
+  "target_date": "2027-01-04"
 }
