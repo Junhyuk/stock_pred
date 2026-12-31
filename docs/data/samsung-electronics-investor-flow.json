@@ -9,8 +9,8 @@
     "url": "https://m.stock.naver.com/domestic/stock/005930/total"
   },
   "status": "ready",
-  "generated_at": "2026-12-30T22:38:24Z",
-  "window_start": "2024-12-31",
+  "generated_at": "2026-12-31T22:39:05Z",
+  "window_start": "2025-01-01",
   "window_end": "2026-12-30",
   "coverage": {
     "expected_sessions": 486,
