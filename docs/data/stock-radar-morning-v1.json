@@ -1,13 +1,13 @@
 {
-  "checked_at": "2026-12-31T22:42:00.312688+00:00",
+  "checked_at": "2027-01-01T22:38:33.527134+00:00",
   "complete": true,
-  "kst_date": "2027-01-01",
+  "kst_date": "2027-01-02",
   "payload_checksums": {
     "model_b_forecast.json": "bd1d906640e9150767070c2901d1c08b99a7724d0e729b3f6652a4111445d0cd",
     "model_c_forecast.json": "3fdd5086d7ac0cc4da651594244919caa674e7f66ca768421293718e4bb13619",
     "reliable_index_forecast.json": "20dc6f7eda9935a3756d5e1e6c6984198c84a2e07288d81e0ae5a8f59dbca6a4",
     "reliable_publication.json": "e0cec6a48d270592f95ed87531b04d7d24bc199b96f66326d0420a64e4a7814c"
   },
-  "run_url": "https://github.com/Junhyuk/stock_pred/actions/runs/53048834689",
+  "run_url": "https://github.com/Junhyuk/stock_pred/actions/runs/53209725326",
   "schema_version": 1
 }
